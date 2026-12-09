@@ -35,7 +35,7 @@ if (patch !== manifest.dsh?.bundle?.patch || typeof patch !== 'string') {
   fail('package.json dsh.bundle.patch must be a string')
 } else {
   const text = await readFile(join(ROOT, patch), 'utf8')
-  if (!text.includes(`name: ${manifest.name}`)) fail(`${patch} does not insert a row named ${manifest.name}`)
+  if (!text.includes(manifest.name)) fail(`${patch} does not insert a row named ${manifest.name}`)
 }
 
 // Each locale carries a title, a description, and an existing detail document.

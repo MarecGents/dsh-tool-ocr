@@ -1,34 +1,27 @@
 /**
- * The DeepSeek OCR transport: resolve one DeepSeek credential for the OCR
- * endpoint, upload one file as `multipart/form-data`, and decode the page
- * result. This module owns the endpoint, credential ordering, upload framing,
- * the HTTP status taxonomy, and response validation — never the model-facing
- * schema, which belongs to `./ocr.js`.
+ * The DeepSeek OCR wire format: upload one file as `multipart/form-data`, read
+ * the response incrementally, and decode the page result. This module owns the
+ * request framing, the status taxonomy, and response validation — never the
+ * endpoint or credential decision (`./target.js`) and never the model-facing
+ * schema (`./ocr.js`).
  *
- * `auto` follows the conversation: a Session whose latest model request used
- * the mounted `deepseek-account` route prefers that credential, and any other
- * conversation tries the API key first and the signed-in account second. A
- * capability with its own `baseURL` or `apiKeyEnv` uses only that endpoint and
- * key instead, whatever its billing.
+ * The response is read as a stream rather than with `Response.json()`: the
+ * service keeps the connection alive with newlines while it recognizes, so the
+ * body arrives in pieces, and a byte cap stops an unbounded body from being
+ * buffered.
  * @module dsh-tool-ocr/client
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
-/** Path of the OCR operation under a DeepSeek origin. */
-export const DEEPSEEK_OCR_PATH = '/v1/tools/ocr'
-
-/** Official DeepSeek origin, used when the caller configures no base URL. */
-export const DEEPSEEK_OCR_DEFAULT_BASE_URL = 'https://api.deepseek.com'
-
 /** Largest accepted upload; the service answers 413 above it. */
 export const OCR_MAX_FILE_BYTES = 100 * 1024 * 1024
 
-/** Identifier the credential diagnostics name, and the plugin's loader name. */
-const PLUGIN = 'tool-ocr'
+/** Cap on one response body, well above the text of a 1,000-page document. */
+export const OCR_MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
-/** Launch-environment variable naming the DeepSeek deployment. */
-const DEEPSEEK_BASE_URL_ENV = 'DEEPSEEK_BASE_URL'
+/** Identifier the diagnostics name, and the plugin's loader name. */
+const PLUGIN = 'tool-ocr'
 
 /** Advertised client identity; the service does not require one. */
 const USER_AGENT = 'dsh-tool-ocr/0.1.0'
@@ -69,91 +62,6 @@ export class OcrError extends HarnessError {
 /** Narrow untrusted JSON to a readable object. */
 export function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** A string with content, or undefined for an absent or empty value. */
-function nonEmpty(value) {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
-/** Join a configured base URL and the operation path without doubling the slash. */
-function endpointOf(baseURL) {
-  return `${baseURL.replace(/\/+$/u, '')}${DEEPSEEK_OCR_PATH}`
-}
-
-/** Whether `ctx.deepseekAuth` bound a credential kind to its endpoint. */
-function isCandidate(candidate) {
-  return !('unresolved' in candidate)
-}
-
-/**
- * Resolve the ordered credentials and endpoint of one OCR operation, without
- * reading a credential value.
- * @param ctx - context with the DeepSeek authentication service.
- * @param settings - the plugin's endpoint, credential reference, billing choice, and route.
- * @returns the ordered sources, the missing-credential diagnostic, and whether the endpoint is the caller's own.
- */
-export function resolveOcrTarget(ctx, settings) {
-  const ownBaseURL = nonEmpty(settings.baseURL)
-  const ownReference = nonEmpty(settings.apiKeyEnv)
-  if (ownBaseURL !== undefined || ownReference !== undefined) {
-    const baseURL = ownBaseURL ?? DEEPSEEK_OCR_DEFAULT_BASE_URL
-    const reference = ownReference ?? 'DEEPSEEK_API_KEY'
-    const sources = ctx.deepseekAuth.candidates({
-      consumer: PLUGIN,
-      accepts: ['api-key'],
-      billing: 'api-key',
-      destination: { url: endpointOf(baseURL) },
-      connections: { 'api-key': { baseURL, reference } },
-    }).filter(isCandidate)
-    return {
-      custom: true,
-      auth: {
-        sources,
-        missingCredentialMessage: `DeepSeek OCR sends the API key under ${JSON.stringify(reference)} to its own endpoint,`
-          + ` and no key is configured for ${JSON.stringify(reference)}. Guide the user to export ${JSON.stringify(reference)}`
-          + ` in the launching environment, or to correct ${PLUGIN}.apiKeyEnv.`,
-      },
-    }
-  }
-  const candidates = ctx.deepseekAuth.candidates({
-    consumer: PLUGIN,
-    accepts: ['account', 'api-key'],
-    billing: settings.billing,
-    route: settings.llmProvider,
-    destination: { path: DEEPSEEK_OCR_PATH },
-  })
-  const reference = candidates.filter(isCandidate)
-    .find(candidate => candidate.reference !== undefined)?.reference ?? 'DEEPSEEK_API_KEY'
-  return {
-    custom: false,
-    auth: { sources: candidates, missingCredentialMessage: missingMessage(settings.billing, reference) },
-  }
-}
-
-/**
- * Model-facing diagnostic for an operation that found no credential in any
- * source, naming the credential it tried and how the user fixes it.
- * @param billing - the configured credential choice.
- * @param reference - the API-key reference the operation looked for.
- * @returns the diagnostic.
- */
-function missingMessage(billing, reference) {
-  const ref = JSON.stringify(reference)
-  const addKey = `add the DeepSeek API key on the Models page or export ${ref} in the launching environment`
-  const setting = `${PLUGIN}.billing`
-  const where = 'in this plugin\'s settings'
-  if (billing === 'account') {
-    return 'DeepSeek OCR bills only the signed-in DeepSeek account, and no signed-in DeepSeek account is available.'
-      + ` The file was not uploaded. Guide the user to sign in to DeepSeek, or to set ${setting} to "api-key" or "auto" ${where}.`
-  }
-  if (billing === 'api-key') {
-    return `DeepSeek OCR bills only the DeepSeek API key, and no key is configured for ${ref}. Guide the user to ${addKey},`
-      + ` or to set ${setting} to "account" or "auto" ${where}.`
-  }
-  return 'DeepSeek OCR uses this conversation\'s DeepSeek credential and found none: the model route has no mounted'
-    + ` DeepSeek account, no key is configured for ${ref}, and no signed-in DeepSeek account is available. Guide the user`
-    + ` to ${addKey}, or to sign in to DeepSeek.`
 }
 
 /** Throw the operation's own cancellation error. */
@@ -246,6 +154,52 @@ async function readErrorDetail(response) {
 }
 
 /**
+ * Read a response body in windows and parse it as one JSON document.
+ * @param response - the HTTP response whose body is read.
+ * @param stopped - maps an interruption to the failure to report, or undefined.
+ * @returns the parsed JSON value.
+ * @throws {OcrError} when the body is unreadable, too large, or not JSON.
+ */
+async function readJsonBody(response, endpoint, custom, stopped) {
+  const reader = response.body?.getReader()
+  if (reader === undefined) {
+    try { return await response.json() }
+    catch (error) { throw stopped(error) ?? endpointError(custom, endpoint, 'DeepSeek returned an unreadable OCR response body', error) }
+  }
+  const chunks = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > OCR_MAX_RESPONSE_BYTES) {
+        await reader.cancel()
+        throw new OcrError(
+          `DeepSeek returned more than the ${OCR_MAX_RESPONSE_BYTES / (1024 * 1024)} MiB OCR response this call reads.`,
+          'OCR_PROVIDER_ERROR',
+        )
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    throw error instanceof OcrError ? error
+      : stopped(error) ?? endpointError(custom, endpoint, `Reading the OCR response failed: ${String(error)}`, error)
+  }
+  const joined = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    joined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(joined))
+  } catch (error) {
+    throw endpointError(custom, endpoint, 'DeepSeek returned an unreadable OCR response body', error)
+  }
+}
+
+/**
  * Report a recognition failure the service returned inside a successful HTTP
  * response. A password, a format, a page count, or a size failure cannot be
  * retried; everything else is temporary.
@@ -267,7 +221,7 @@ function recognitionFailure(error) {
 /**
  * Validate and project the wire result into the tool's canonical value.
  * @param payload - the parsed response body.
- * @returns the bounded page result, with `truncated` left for the tool to set.
+ * @returns the page result, with `truncated` left for the tool to set.
  */
 export function decodeOcrResult(payload) {
   if (!isRecord(payload)) throw new OcrError('DeepSeek returned an invalid OCR response body', 'OCR_PROVIDER_ERROR')
@@ -303,12 +257,11 @@ export function decodeOcrResult(payload) {
 /**
  * Run one OCR operation: resolve a credential, upload the file, and decode the
  * page result.
- * @param ctx - context whose `deepseekAuth` releases the credential.
- * @param request - the target from {@link resolveOcrTarget} plus the file and purpose.
+ * @param request - the target from `resolveOcrTarget` plus the file, purpose, and budget.
  * @param signal - caller cancellation, forwarded to the credential lookup and the request.
  * @returns the decoded OCR result.
  */
-export async function recognize(ctx, request, signal) {
+export async function recognize(request, signal) {
   throwIfAborted(signal)
   const { file, purpose, auth, custom, timeoutMs } = request
   const authorization = await authorize(auth, signal)
@@ -316,7 +269,7 @@ export async function recognize(ctx, request, signal) {
   throwIfAborted(signal)
   const form = new FormData()
   form.set('purpose', purpose)
-  form.set('file', new Blob([file.bytes], { type: file.mediaType }), file.name)
+  form.set('file', new Blob([file.bytes], { type: 'application/octet-stream' }), file.name)
   const ceiling = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
   const live = requestSignal(signal, authorization.revoked, ceiling)
   /** The failure of an interrupted request: cancellation first, then the withdrawn credential. */
@@ -363,14 +316,7 @@ export async function recognize(ctx, request, signal) {
     }
     throw endpointError(custom, endpoint, message)
   }
-  let payload
-  try {
-    payload = await response.json()
-  } catch (error) {
-    const stopped = interrupted(error)
-    if (stopped !== undefined) throw stopped
-    throw endpointError(custom, endpoint, 'DeepSeek returned an unreadable OCR response body', error)
-  }
+  const payload = await readJsonBody(response, endpoint, custom, interrupted)
   throwIfAborted(signal)
   if (isRecord(payload) && payload.error !== undefined) throw recognitionFailure(payload.error)
   return decodeOcrResult(payload)

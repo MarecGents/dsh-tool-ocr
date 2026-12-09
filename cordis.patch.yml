@@ -3,4 +3,4 @@
 # inserts one row and declares nothing else.
 - insert:
     - id: tool-ocr
-      name: dsh-tool-ocr
+      name: '@marecgents/dsh-tool-ocr'

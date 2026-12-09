@@ -2,14 +2,15 @@
  * The model-facing `ocr` tool: recognize the text of one local document or
  * image, page by page, with the DeepSeek OCR API. This module owns the
  * model-facing schema, the framework-facing validation error, registration, and
- * the prompt guidance; `./format.js` owns the pure bounds and formatting, and
- * `./client.js` owns the endpoint and the credential.
+ * the prompt guidance; `./format.js` owns the pure bounds and formatting,
+ * `./target.js` owns the credential decision, and `./client.js` owns the wire
+ * format.
  * @module dsh-tool-ocr/ocr
  */
 
 import { basename } from 'node:path'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { OCR_MAX_FILE_BYTES, OcrError, recognize, resolveOcrTarget } from './client.js'
+import { OCR_MAX_FILE_BYTES, OcrError, recognize } from './client.js'
 import {
   DEFAULT_OCR_PURPOSE,
   OCR_PURPOSES,
@@ -22,6 +23,7 @@ import {
   presentOcrResult,
 } from './format.js'
 import { addWhenRouteReady } from './readiness.js'
+import { isOcrReady, resolveOcrTarget } from './target.js'
 
 export {
   DEFAULT_OCR_MAX_OUTPUT_CHARS,
@@ -49,7 +51,7 @@ const OCR_PARAMETERS = {
   purpose: {
     type: 'string',
     enum: OCR_PURPOSES,
-    description: 'text_recognition extracts a picture-free Word or PowerPoint file directly and recognizes every other file page by page; rich_layout_recognition recognizes every file page by page. Defaults to text_recognition.',
+    description: 'text_recognition extracts a picture-free Word or PowerPoint file directly and recognizes every other file page by page; rich_layout_recognition recognizes every file page by page. Defaults to the purpose configured for this deployment.',
   },
   pages: {
     type: 'string',
@@ -64,13 +66,14 @@ const OCR_PARAMETERS = {
  * check. Throws `ToolArgsError` otherwise.
  * @param args - the schema-validated `ocr` arguments.
  * @param maxPages - the deployment's cap on pages returned by one call.
+ * @param defaultPurpose - the configured purpose for a call that omits one.
  * @returns the accepted path, purpose, and page selection (0-based and ascending, or undefined for every page).
  */
-export function parseOcrArgs(args, maxPages) {
+export function parseOcrArgs(args, maxPages, defaultPurpose = DEFAULT_OCR_PURPOSE) {
   const violations = []
   const file = typeof args.file === 'string' ? args.file.trim() : ''
   if (file.length === 0) violations.push('file must be a non-empty path')
-  const purpose = args.purpose ?? DEFAULT_OCR_PURPOSE
+  const purpose = args.purpose ?? defaultPurpose
   if (!OCR_PURPOSES.includes(purpose)) violations.push(`purpose must be one of ${OCR_PURPOSES.join(', ')}`)
   let pages
   if (args.pages !== undefined) {
@@ -121,34 +124,15 @@ async function readLocalFile(ctx, path, signal) {
 }
 
 /**
- * Whether the OCR endpoint would find a credential for the route, without
- * reading one. A misconfigured source answers false because the operation would
- * stop there too.
- * @param ctx - context with the DeepSeek authentication service.
- * @param settings - the plugin's endpoint, credential reference, billing, and route.
- * @returns whether a source before any misconfigured or unreadable one is present.
- */
-export async function isOcrReady(ctx, settings) {
-  const { auth } = resolveOcrTarget(ctx, settings)
-  for (const source of auth.sources) {
-    if (source.kind === 'misconfigured') return false
-    try { if (await source.configured()) return true }
-    catch (_unreadableCredential) { return false }
-  }
-  return false
-}
-
-/**
  * Register the `ocr` tool and its system-prompt guidance. Each Agent sees the
  * tool while the DeepSeek OCR endpoint has a credential for its chat route, so a
  * step declares, dispatches, and describes it only when ready.
  *
  * @param ctx - context whose `tools` and `systemPrompt` registries receive the
  *   registrations; both are effect-scoped and unregister on plugin dispose.
- * @param options - the deployment's bounds, budget, and endpoint settings.
+ * @param options - the tool's fixed budget and a reader for its live settings.
  */
 export function applyOcrTool(ctx, options) {
-  const settings = { billing: options.billing, baseURL: options.baseURL, apiKeyEnv: options.apiKeyEnv }
   const tool = defineTool({
     name: 'ocr',
     environment: 'independent',
@@ -195,18 +179,21 @@ export function applyOcrTool(ctx, options) {
     // The request reads one immutable file and posts it; it mutates no parent-agent state.
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const request = parseOcrArgs(args, options.maxPages)
+      // One settings snapshot serves the whole call, so a live edit cannot make
+      // the bounds disagree with the credential the request was built for.
+      const settings = options.settings()
+      const request = parseOcrArgs(args, settings.maxPages, settings.purpose)
       const file = await readLocalFile(ctx, request.file, exec.signal)
       // The latest request context names the route that served the model request which called this tool.
       const llmProvider = exec.agent?.session.requestContext()?.provider
       const target = resolveOcrTarget(ctx, { ...settings, llmProvider })
-      const result = await recognize(ctx, {
+      const result = await recognize({
         file,
         purpose: request.purpose,
         ...target,
         timeoutMs: options.timeoutMs,
       }, exec.signal)
-      return boundOcrResult(result, file.name, request.pages, options.maxPages, options.maxOutputChars)
+      return boundOcrResult(result, file.name, request.pages, settings.maxPages, settings.maxOutputChars)
     },
     presentCall: presentOcrCall,
     presentResult: (args, result) => presentOcrResult(args, result),
@@ -215,7 +202,7 @@ export function applyOcrTool(ctx, options) {
   const registry = addWhenRouteReady(
     ctx,
     tool,
-    provider => isOcrReady(ctx, { ...settings, llmProvider: provider }),
+    provider => isOcrReady(ctx, { ...options.settings(), llmProvider: provider }),
   )
 
   ctx.systemPrompt.section({
