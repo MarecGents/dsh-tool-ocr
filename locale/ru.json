@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Распознавание текста (OCR)",
+    "description": "Распознаёт текст в файлах PDF, Word, PowerPoint и изображениях постранично с помощью DeepSeek OCR.",
+    "detail": "docs/DETAIL.md"
+  }
+}

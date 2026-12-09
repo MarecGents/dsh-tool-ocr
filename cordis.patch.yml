@@ -1,0 +1,6 @@
+# Bundle patch layer: the row loads this package's Host entry, the model-facing
+# `ocr` tool over the DeepSeek OCR API. The package is Host-only, so the patch
+# inserts one row and declares nothing else.
+- insert:
+    - id: tool-ocr
+      name: dsh-tool-ocr

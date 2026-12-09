@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Reconocimiento de texto (OCR)",
+    "description": "Reconoce el texto de archivos PDF, Word, PowerPoint e imágenes página por página con DeepSeek OCR.",
+    "detail": "docs/DETAIL.md"
+  }
+}

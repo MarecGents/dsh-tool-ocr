@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "文字認識（OCR）",
+    "description": "DeepSeek OCR で PDF・Word・PowerPoint・画像の文字をページごとに認識します。",
+    "detail": "docs/DETAIL.md"
+  }
+}
