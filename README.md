@@ -121,8 +121,10 @@ normalized to 0–1000 of the page width and height.
 
 ## Configuration
 
-Every field except `timeoutMs` is live: the Plugin Manager form writes it to the active profile and the
-next `ocr` call reads the new value.
+Every field except `timeoutMs` is live: the Plugins page's configure page writes it to the active profile
+and the next `ocr` call reads the new value. That page is the native one: the browser half registers into
+the `plugins.row.config` slot with the key `@marecgents/dsh-tool-ocr#tool-ocr`, so the row's configure
+control opens a page framed and titled by DSH itself.
 
 | Field | Default | Meaning |
 |---|---|---|

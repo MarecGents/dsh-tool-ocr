@@ -114,7 +114,9 @@ DeepSeek Search / Fetch API 的规则一致。
 <a id="configuration"></a>
 ## 配置
 
-除 `timeoutMs` 外每个字段都是实时的：插件管理器表单会把值写入当前 profile，下一次 `ocr` 调用即读取新值。
+除 `timeoutMs` 外每个字段都是实时的：插件页的「配置」页会把值写入当前 profile，下一次 `ocr` 调用即读取新值。
+该页用的是 DSH 原生机制——浏览器半以 `@marecgents/dsh-tool-ocr#tool-ocr` 为 key 注册到
+`plugins.row.config` 槽，因此这一行的「配置」入口打开的是由 DSH 自己提供外框与标题的页面。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
