@@ -1,0 +1,28 @@
+# 插件市场条目（备用提交件）
+
+> 用途：若 `awesome-dsh-plugin` 的定时抓取没有自动收录本插件，把下方内容保存为
+> `MarecGents__dsh-tool-ocr.yml`，放在 <https://github.com/awesome-dsh-plugin/awesome-dsh-plugin> 仓库根目录，
+> 提一个 PR 即可。字段取自该目录现有条目的实际结构（`data.plugins[]`）。
+
+```yaml
+name: dsh-tool-ocr
+owner: MarecGents
+url: https://github.com/MarecGents/dsh-tool-ocr
+page: https://awesome-dsh-plugin.com/p/MarecGents/dsh-tool-ocr/
+npm: '@marecgents/dsh-tool-ocr'
+category:
+  - tools
+description:
+  en: Recognize the text of PDF, Word, PowerPoint and image files page by page with the official DeepSeek OCR API, using the signed-in account, an API key, or a custom endpoint.
+  zh: 用 DeepSeek 官方 OCR API 逐页识别 PDF、Word、PowerPoint 与图片中的文字，支持已登录账号、API Key 与自定义端点三种凭据方式。
+install: dsh plugin --profile web add @marecgents/dsh-tool-ocr
+```
+
+## 为什么显示名会是 `dsh-tool-ocr`
+
+目录里 1801 条作用域包（如 `@anonyjcy/dsh-j-space`）的 `name` 字段都是**去掉作用域后的短名**，
+说明短名是抓取时自动得出的，与本包 `package.json` 无关。因此：
+
+- 显示名：`dsh-tool-ocr`（自动）
+- 安装目标：`@marecgents/dsh-tool-ocr`（`npm` 字段，安装命令跟随它）
+- 两者本就分离，符合需求。
