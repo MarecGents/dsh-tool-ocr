@@ -74,7 +74,7 @@ test('the configuration section renders without throwing', async () => {
   // [credential section, output section]
   const credential = page.children[0]
   assert.deepEqual(credential.children.map(child => child.type), ['div', 'div', 'div'])
-  const credentialMenu = credential.children[1].children[1]
+  const credentialMenu = credential.children[1].children[0]
   assert.equal(credentialMenu.type.name, 'SelectMenu', 'the credential source is a dropdown')
   const menu = credentialMenu.type(credentialMenu.props)
   assert.equal(menu.type, 'Menu')

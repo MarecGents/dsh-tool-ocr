@@ -223,9 +223,9 @@ window.__ModuleLoader__.load({
       const panel = (key, children) => React.createElement('div', { key, style: CSS.panel }, ...children)
 
       /** A label, its dropdown, and the explanation under it. */
-      const selectField = (field, labelKey, hintKey, options, fields, disabled, t, style = CSS.field) =>
+      const selectField = (field, labelKey, hintKey, options, fields, disabled, t, style = CSS.field, withLabel = true) =>
         React.createElement('div', { key: field, style },
-          React.createElement('div', { style: CSS.panelLabel }, t(labelKey)),
+          ...(withLabel ? [React.createElement('div', { key: 'label', style: CSS.panelLabel }, t(labelKey))] : []),
           React.createElement(SelectMenu, {
             options,
             value: fields[field]?.text || options[0].id,
@@ -233,7 +233,7 @@ window.__ModuleLoader__.load({
             onSelect: id => form.actions().edit(field, id),
             t,
           }),
-          React.createElement('div', { style: CSS.hint }, t(hintKey)))
+          React.createElement('div', { key: 'hint', style: CSS.hint }, t(hintKey)))
 
       /** One field's props from the projected draft. */
       const control = (field, fields, disabled, t) => {
@@ -264,8 +264,10 @@ window.__ModuleLoader__.load({
         const disabled = !shell.writable
         const children = [
           section('credential', false, [
-            sectionTitle('credentialSection', t),
-            selectField('billing', 'billingLabel', 'billingHint', BILLINGS, snapshot.fields, disabled, t),
+            // The section title is the selector's label, as on the built-in page:
+            // a separate title above the label would read as two headings.
+            sectionTitle('billingLabel', t),
+            selectField('billing', null, 'billingHint', BILLINGS, snapshot.fields, disabled, t, CSS.field, false),
             panel('credential-panel', CREDENTIAL_FIELDS.map(field => control(field, snapshot.fields, disabled, t))),
           ]),
           section('output', true, [
