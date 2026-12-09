@@ -121,10 +121,11 @@ normalized to 0–1000 of the page width and height.
 
 ## Configuration
 
-Every field except `timeoutMs` is live: the Plugins page's configure page writes it to the active profile
-and the next `ocr` call reads the new value. That page is the native one: the browser half registers into
-the `plugins.row.config` slot with the key `@marecgents/dsh-tool-ocr#tool-ocr`, so the row's configure
-control opens a page framed and titled by DSH itself.
+Every field except `timeoutMs` is live: the card's own page writes it to the active profile and the next
+`ocr` call reads the new value. That page is the native one: the browser half registers into the
+`plugins.bundle.config` slot keyed by this package name, so the controls render on the plugin card
+between its description and its component rows — the same place `dsh-context` and the plugin market put
+theirs.
 
 | Field | Default | Meaning |
 |---|---|---|

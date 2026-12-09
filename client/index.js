@@ -1,12 +1,12 @@
 /**
  * The OCR configuration page, browser half.
  *
- * It registers into the Plugins page's native `plugins.row.config` slot, keyed
- * `<package name>#<row id>`, so the bundle's page gains a configure control and
- * the Host renders the page frame and title around these controls. The Host
- * hands the entry a `form` — accepted values plus one revision-fenced `mutate` —
- * so this card only stages drafts and submits them; it never reads the file
- * system or a credential.
+ * It registers into the Plugins page's native `plugins.bundle.config` slot,
+ * keyed by this package name, so the card's own page renders these controls
+ * between its description and its rows — the same place `dsh-context` and the
+ * plugin market put theirs. The Host hands the entry a `form` — accepted values
+ * plus one revision-fenced `mutate` — so this card only stages drafts and
+ * submits them; it never reads the file system or a credential.
  *
  * The artifact is the DSH client module format: a factory registered with the
  * page's module loader, resolving React and the UI primitives from the browser
@@ -24,8 +24,8 @@ window.__ModuleLoader__.load({
     /** Dictionary namespace owned by this page. */
     const NS = 'settings.toolOcr'
 
-    /** The row this bundle declares, as `<package name>#<row id>`. */
-    const ROW_KEY = '@marecgents/dsh-tool-ocr#tool-ocr'
+    /** The bundle page this configuration is keyed by: the bundle's package name. */
+    const BUNDLE_KEY = '@marecgents/dsh-tool-ocr'
 
     const en = {
       summary: 'Credential source, default purpose, and the page and character bounds of one ocr call.',
@@ -120,8 +120,8 @@ window.__ModuleLoader__.load({
        */
       function ToolOcrConfig(props) {
         const { view, form } = props
-        if (view === 'summary') return t('summary')
-        if (form === undefined) return null
+        // The bundle slot renders the page only; the description above it is the summary.
+        if (view !== 'page' || form === undefined) return null
         return React.createElement(ToolOcrForm, { form, t })
       }
 
@@ -224,15 +224,15 @@ window.__ModuleLoader__.load({
         }, ...children)
       }
 
-      ctx.effect(() => ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-        name: 'plugins.row.config',
-        key: ROW_KEY,
+      ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+        name: 'plugins.bundle.config',
+        key: BUNDLE_KEY,
         inject: () => ({}),
-      }, ToolOcrConfig)), 'tool-ocr: row config')
+      }, ToolOcrConfig)), 'tool-ocr: bundle config')
     }
 
     exports.NS = NS
-    exports.ROW_KEY = ROW_KEY
+    exports.BUNDLE_KEY = BUNDLE_KEY
     exports.apply = apply
     exports.inject = inject
     return module.exports
