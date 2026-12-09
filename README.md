@@ -38,18 +38,29 @@ and a detail document.
 
 ## Install
 
-### From the plugin directory
-
-**Plugins → Add plugin** in DeepSeek Harness, then choose this package directory. The Host row
-`tool-ocr` starts immediately and the `ocr` tool appears in the next model step.
-
-### From npm
+### From npm (recommended)
 
 Install the bundle into the active profile with the Plugin Manager:
 
 ```text
 plugin_manager install_bundle  target: "@marecgents/dsh-tool-ocr@alpha"
 ```
+
+Or use **Plugins → Add plugin** with the same package spec.
+
+### From a local tarball
+
+```sh
+npm pack --ignore-scripts
+plugin_manager install_bundle  target: "<absolute path to the .tgz>"
+```
+
+### Why not a linked directory
+
+A directory install links the checkout instead of copying it. The linked package sits outside the
+profile, so its `@deepseek-ai/*` imports do not resolve against the running DSH installation, and the
+row fails to activate with `ERR_MODULE_NOT_FOUND`. Install from the registry or from a tarball, both of
+which place the package inside the profile.
 
 The package resolves its neighbours (`@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-llm`,
 `@deepseek-ai/schemastery`) from the running DSH installation, so it declares no runtime dependency.

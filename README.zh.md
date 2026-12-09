@@ -36,18 +36,28 @@ kind: "package-reference"
 <a id="install"></a>
 ## 安装
 
-### 从插件目录安装
-
-在 DeepSeek Harness 中打开 **插件 → 添加插件**，选择本包目录。Host 行 `tool-ocr` 会立即启动，
-`ocr` 工具会在下一个模型步出现。
-
-### 从 npm 安装
+### 从 npm 安装（推荐）
 
 用插件管理器把 bundle 装入当前 profile：
 
 ```text
 plugin_manager install_bundle  target: "@marecgents/dsh-tool-ocr@alpha"
 ```
+
+或在 **插件 → 添加插件** 中使用同样的包名。
+
+### 从本地 tarball 安装
+
+```sh
+npm pack --ignore-scripts
+plugin_manager install_bundle  target: "<.tgz 的绝对路径>"
+```
+
+### 为什么不能用目录链接安装
+
+目录安装会链接工作区，而不是复制。被链接的包位于 profile 之外，它的 `@deepseek-ai/*` 导入无法解析到
+运行中的 DSH 安装，行会以 `ERR_MODULE_NOT_FOUND` 激活失败。请从注册表或 tarball 安装——两者都会把包
+放进 profile 内。
 
 该包从运行中的 DSH 安装解析它的邻居（`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-llm`、
 `@deepseek-ai/schemastery`），因此不声明运行时依赖。
