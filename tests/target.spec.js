@@ -2,126 +2,117 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { isOcrReady, resolveOcrTarget } from '../src/target.js'
+import { resolveOcrTarget } from '../src/target.js'
 
 /**
- * A stand-in for `ctx.deepseekAuth` that reproduces the real ordering rules and
- * records every request, so a test can assert what the plugin asked for.
- * @param available - which credential kinds hold a value.
+ * A stand-in context carrying the two services this build exposes, so a test can
+ * assert what the plugin asks for without a Cordis runtime.
+ * @param options - which credential the fake store holds and whether the account is signed in.
  */
-function fakeAuth(available = { account: true, apiKey: true }) {
-  const seen = []
-  const candidate = (kind, endpoint, reference) => ({
-    kind,
-    endpoint,
-    ...reference === undefined ? {} : { reference },
-    configured: async () => (kind === 'account' ? available.account : available.apiKey),
-    resolve: async () => (kind === 'account' ? available.account : available.apiKey)
-      ? { kind, endpoint, headers: {} }
-      : undefined,
-  })
-  const ctx = {
-    deepseekAuth: {
-      candidates(request) {
-        seen.push(request)
-        const own = request.connections?.['api-key']
-        if (own !== undefined) {
-          return [candidate('api-key', request.destination.url, own.reference)]
+function fakeCtx(options = {}) {
+  const state = { apiKey: 'sk-test', account: true, ...options }
+  return {
+    state,
+    get(name) {
+      if (name === 'credentials') {
+        return {
+          async describe(reference) { return { configured: state.apiKey !== undefined && state.reference === undefined } },
+          async resolve(reference) {
+            return state.apiKey === undefined ? undefined : { value: state.apiKey, ref: reference }
+          },
         }
-        const routeKind = request.route === 'deepseek-account' ? 'account'
-          : request.route === 'deepseek' ? 'api-key' : undefined
-        const order = request.billing !== 'auto'
-          ? [request.billing]
-          : routeKind === 'account' ? ['account', 'api-key']
-            : routeKind === 'api-key' ? ['api-key']
-              : ['api-key', 'account']
-        const endpoint = `https://api.deepseek.com${request.destination.path}`
-        return order
-          .filter(kind => request.accepts.includes(kind))
-          .map(kind => candidate(kind, endpoint, kind === 'api-key' ? 'DEEPSEEK_API_KEY' : undefined))
-      },
+      }
+      if (name === 'deepseekAccount') {
+        return {
+          async resolveToken(endpoint) { return state.account ? `token-for-${endpoint}` : undefined },
+          async rejectToken() {},
+        }
+      }
+      return undefined
     },
   }
-  return { ctx, seen }
 }
 
-const SETTINGS = { billing: 'auto', baseURL: undefined, apiKeyEnv: undefined, llmProvider: undefined }
+const SETTINGS = { billing: 'auto', baseURL: undefined, apiKeyEnv: undefined, routeBaseURL: undefined, llmProvider: undefined }
+const ENDPOINT = 'https://api.deepseek.com/v1/tools/ocr'
 
-describe('resolveOcrTarget: signed-in account and API key', () => {
-  it('order follows the conversation route under auto billing', () => {
-    const { ctx, seen } = fakeAuth()
-    const offRoute = resolveOcrTarget(ctx, { ...SETTINGS })
-    assert.deepEqual(offRoute.auth.sources.map(s => s.kind), ['api-key', 'account'])
-    assert.equal(offRoute.custom, false)
-    assert.deepEqual(seen[0].destination, { path: '/v1/tools/ocr' })
-    assert.deepEqual(seen[0].accepts, ['account', 'api-key'])
-
-    const accountRoute = resolveOcrTarget(ctx, { ...SETTINGS, llmProvider: 'deepseek-account' })
-    assert.deepEqual(accountRoute.auth.sources.map(s => s.kind), ['account', 'api-key'])
-
-    const keyRoute = resolveOcrTarget(ctx, { ...SETTINGS, llmProvider: 'deepseek' })
-    assert.deepEqual(keyRoute.auth.sources.map(s => s.kind), ['api-key'])
+describe('resolveOcrTarget: account and API key', () => {
+  it('orders the credential kinds by route under auto billing', () => {
+    const ctx = fakeCtx()
+    assert.deepEqual(resolveOcrTarget(ctx, { ...SETTINGS }).auth.sources.map(s => s.kind), ['api-key', 'account'])
+    assert.deepEqual(
+      resolveOcrTarget(ctx, { ...SETTINGS, llmProvider: 'deepseek-account' }).auth.sources.map(s => s.kind),
+      ['account', 'api-key'],
+    )
+    assert.deepEqual(
+      resolveOcrTarget(ctx, { ...SETTINGS, llmProvider: 'deepseek' }).auth.sources.map(s => s.kind),
+      ['api-key'],
+    )
   })
 
   it('an explicit billing sends only that kind', () => {
-    const { ctx } = fakeAuth()
+    const ctx = fakeCtx()
     assert.deepEqual(resolveOcrTarget(ctx, { ...SETTINGS, billing: 'account' }).auth.sources.map(s => s.kind), ['account'])
     assert.deepEqual(resolveOcrTarget(ctx, { ...SETTINGS, billing: 'api-key' }).auth.sources.map(s => s.kind), ['api-key'])
   })
 
+  it('every official source posts to the same endpoint', () => {
+    const ctx = fakeCtx()
+    for (const source of resolveOcrTarget(ctx, { ...SETTINGS }).auth.sources) assert.equal(source.endpoint, ENDPOINT)
+  })
+
+  it('releases the documented header for each kind', async () => {
+    const ctx = fakeCtx()
+    const [apiKey, account] = resolveOcrTarget(ctx, { ...SETTINGS }).auth.sources
+    assert.deepEqual((await apiKey.resolve()).headers, { authorization: 'Bearer sk-test' })
+    assert.deepEqual((await account.resolve()).headers, { 'x-dsh-auth-token': `token-for-${ENDPOINT}` })
+  })
+
+  it('reports a source without a credential as absent', async () => {
+    const ctx = fakeCtx({ apiKey: undefined, account: false })
+    const [apiKey, account] = resolveOcrTarget(ctx, { ...SETTINGS }).auth.sources
+    assert.equal(await apiKey.resolve(), undefined)
+    assert.equal(await account.resolve(), undefined)
+  })
+
   it('names the credential and the setting when none is available', () => {
-    const { ctx } = fakeAuth()
+    const ctx = fakeCtx()
     assert.match(resolveOcrTarget(ctx, { ...SETTINGS, billing: 'account' }).auth.missingCredentialMessage, /sign in to DeepSeek/u)
     assert.match(resolveOcrTarget(ctx, { ...SETTINGS, billing: 'api-key' }).auth.missingCredentialMessage, /DEEPSEEK_API_KEY/u)
     assert.match(resolveOcrTarget(ctx, { ...SETTINGS }).auth.missingCredentialMessage, /DEEPSEEK_API_KEY/u)
+  })
+
+  it('honours the deployment base for both official sources', () => {
+    const ctx = fakeCtx()
+    const target = resolveOcrTarget(ctx, { ...SETTINGS, routeBaseURL: 'https://api.example.com/' })
+    assert.deepEqual(target.auth.sources.map(s => s.endpoint), [
+      'https://api.example.com/v1/tools/ocr',
+      'https://api.example.com/v1/tools/ocr',
+    ])
   })
 })
 
 describe('resolveOcrTarget: custom endpoint and key', () => {
   it('sends only that key, to that endpoint', () => {
-    const { ctx, seen } = fakeAuth()
+    const ctx = fakeCtx()
     const target = resolveOcrTarget(ctx, { ...SETTINGS, baseURL: 'https://ocr.example.com', apiKeyEnv: 'MY_OCR_KEY' })
     assert.equal(target.custom, true)
     assert.deepEqual(target.auth.sources.map(s => s.kind), ['api-key'])
-    assert.deepEqual(seen[0].destination, { url: 'https://ocr.example.com/v1/tools/ocr' })
-    assert.deepEqual(seen[0].connections['api-key'], { baseURL: 'https://ocr.example.com', reference: 'MY_OCR_KEY' })
-    assert.equal(seen[0].billing, 'api-key')
+    assert.equal(target.auth.sources[0].endpoint, 'https://ocr.example.com/v1/tools/ocr')
+    assert.equal(target.auth.sources[0].reference, 'MY_OCR_KEY')
   })
 
-  it('trims trailing slashes and defaults the key reference', () => {
-    const { ctx, seen } = fakeAuth()
-    resolveOcrTarget(ctx, { ...SETTINGS, baseURL: 'https://ocr.example.com/' })
-    assert.deepEqual(seen[0].destination, { url: 'https://ocr.example.com/v1/tools/ocr' })
-    assert.equal(seen[0].connections['api-key'].reference, 'DEEPSEEK_API_KEY')
+  it('trims a trailing slash and defaults the key reference', () => {
+    const ctx = fakeCtx()
+    const target = resolveOcrTarget(ctx, { ...SETTINGS, baseURL: 'https://ocr.example.com/' })
+    assert.equal(target.auth.sources[0].endpoint, 'https://ocr.example.com/v1/tools/ocr')
+    assert.equal(target.auth.sources[0].reference, 'DEEPSEEK_API_KEY')
   })
 
-  it('a key reference alone keeps the official endpoint', () => {
-    const { ctx, seen } = fakeAuth()
-    resolveOcrTarget(ctx, { ...SETTINGS, apiKeyEnv: 'TEAM_KEY' })
-    assert.deepEqual(seen[0].destination, { url: 'https://api.deepseek.com/v1/tools/ocr' })
-    assert.equal(seen[0].connections['api-key'].reference, 'TEAM_KEY')
-  })
-})
-
-describe('isOcrReady', () => {
-  it('is ready when a source before any unreadable one holds a credential', async () => {
-    const ready = fakeAuth({ account: true, apiKey: true })
-    assert.equal(await isOcrReady(ready.ctx, { ...SETTINGS }), true)
-    const onlyAccount = fakeAuth({ account: true, apiKey: false })
-    assert.equal(await isOcrReady(onlyAccount.ctx, { ...SETTINGS }), true)
-    const none = fakeAuth({ account: false, apiKey: false })
-    assert.equal(await isOcrReady(none.ctx, { ...SETTINGS }), false)
-  })
-
-  it('refuses a misconfigured source before a usable one', async () => {
-    const ctx = {
-      deepseekAuth: {
-        candidates: () => [
-          { kind: 'api-key', unresolved: 'connection', error: new Error('no base URL') },
-          { kind: 'account', configured: async () => true },
-        ],
-      },
-    }
-    assert.equal(await isOcrReady(ctx, { ...SETTINGS }), false)
+  it('a key reference alone keeps the deployment endpoint', () => {
+    const ctx = fakeCtx()
+    const target = resolveOcrTarget(ctx, { ...SETTINGS, apiKeyEnv: 'TEAM_KEY' })
+    assert.equal(target.auth.sources[0].endpoint, ENDPOINT)
+    assert.equal(target.auth.sources[0].reference, 'TEAM_KEY')
   })
 })

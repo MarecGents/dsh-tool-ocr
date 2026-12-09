@@ -1,6 +1,6 @@
 {
   "name": "@marecgents/dsh-tool-ocr",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.3",
   "description": "Recognize the text of PDF, Word, PowerPoint and image files with the DeepSeek OCR API, page by page.",
   "keywords": [
     "deepseek-harness",

@@ -4,10 +4,10 @@
  * credential selection, upload framing, and error taxonomy; it never owns a
  * document format, which the service identifies from the file's bytes.
  *
- * The tool registers while the DeepSeek OCR endpoint can authenticate for the
- * Agent's chat route, so a step declares, dispatches, and describes it only when
- * ready. A tool that stays visible after a credential disappears fails with a
- * structured `OCR_PROVIDER_CREDENTIAL_MISSING` error instead.
+ * The tool registers through `ctx.tools.register`, so a chat step declares it
+ * regardless of the credential state; a call that finds no credential fails with
+ * a structured `OCR_PROVIDER_CREDENTIAL_MISSING` error that names the setting to
+ * change.
  *
  * Every setting except `timeoutMs` is volatile: the Plugin Manager form persists
  * it to the active profile, and the next call reads the new value.
@@ -46,7 +46,6 @@ export {
   DEEPSEEK_API_KEY_REF,
   DEEPSEEK_OCR_DEFAULT_BASE_URL,
   DEEPSEEK_OCR_PATH,
-  isOcrReady,
   resolveOcrTarget,
 } from './target.js'
 export { DOCUMENT_CONTENT_NOTICE } from './trust.js'
@@ -54,8 +53,8 @@ export { DOCUMENT_CONTENT_NOTICE } from './trust.js'
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'tool-ocr'
 
-/** Services required by the OCR tool. */
-export const inject = ['tools', 'fs', 'deepseekAuth', 'systemPrompt', 'agents']
+/** Services required by the OCR tool; the credential services are read through `ctx.get` when a call runs. */
+export const inject = ['tools', 'fs', 'systemPrompt']
 
 /** Plugin config: the tool's bounds, its three credential modes, and its budget. */
 export const Config = z.object({
@@ -105,6 +104,9 @@ export function apply(ctx, config) {
       billing: config.billing.get(),
       baseURL: config.baseURL.get(),
       apiKeyEnv: config.apiKeyEnv.get(),
+      // The deployment base the account and API-key routes are derived from; an
+      // empty value means the official origin.
+      routeBaseURL: process.env.DEEPSEEK_BASE_URL,
     }),
   })
 }

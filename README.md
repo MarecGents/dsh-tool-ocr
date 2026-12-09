@@ -75,9 +75,10 @@ The bundle inserts its own row; no other setting is required:
       name: '@marecgents/dsh-tool-ocr'
 ```
 
-`ocr` needs the `tools`, `fs`, `deepseekAuth`, `systemPrompt` and `agents` services, all of which a
-`dsh-base` profile mounts. `deepseekAuth` supplies the credential; `fs` applies the sandbox policy to
-the file the model names.
+`ocr` needs the `tools`, `fs` and `systemPrompt` services, all of which a `dsh-base` profile mounts.
+`fs` applies the sandbox policy to the file the model names. The credential services (`credentials` and
+`deepseekAccount`) are read through `ctx.get` when a call runs, so the plugin starts even when one is
+absent and reports the missing credential then.
 
 ## Credential modes
 
@@ -156,9 +157,9 @@ pages.
 The plugin keeps the split the built-in web tools use: the model-facing schema, bounds, and text live
 apart from the endpoint, credential, and wire format. `src/format.js` and `src/target.js` have no
 framework dependency at all, so the bounds, the formatting, and all three credential modes are covered
-by `node --test` without a Cordis context. The transport resolves a credential through
-`ctx.deepseekAuth` rather than reading a key itself, so an API key, the signed-in account, and a future
-credential kind need no change here.
+by `node --test` without a Cordis context. The transport reads a credential through
+`ctx.get('credentials')` and `ctx.get('deepseekAccount')` rather than opening the store itself, so an API
+key, the signed-in account, and a future credential kind need no change here.
 
 ### Source map
 
@@ -169,7 +170,6 @@ credential kind need no change here.
 | `src/format.js` | Pure bounds, page selection, model-facing text, and presentation values |
 | `src/target.js` | Pure credential and endpoint resolution for the three modes |
 | `src/client.js` | The multipart upload, status taxonomy, and response decoding |
-| `src/readiness.js` | Per-Agent visibility while the endpoint can authenticate for the chat route |
 | `src/trust.js` | The model-visible label that keeps recognized text outside agent instructions |
 | `cordis.patch.yml` | The one row this bundle inserts |
 | `locale/*.json` | Plugin Manager title, description, and detail document per language |
@@ -180,16 +180,18 @@ credential kind need no change here.
 2. `parseOcrArgs` enforces the file, purpose, and page bounds and turns them into `ToolArgsError`.
 3. `ctx.fs.resolve` and `ctx.fs.readBytes` read the file inside the filesystem seam, so the sandbox
    policy decides whether the call may read it; the size is checked against the 100 MiB limit first.
-4. `resolveOcrTarget` asks `ctx.deepseekAuth` for the credential candidates of the calling Agent's model
-   route, and `recognize` sends the first credential that resolves.
+4. `resolveOcrTarget` orders the account and API-key sources for the calling Agent's model route, and
+   `recognize` sends the first source that releases a credential.
 5. The response's pages are bounded by `maxPages` and `maxOutputChars`, and a cut is recorded in
    `truncated` so the model knows to ask for another page range.
 
 ## Model experience
 
 The model sees one tool, `ocr`, with three parameters and one short guidance section in the system
-prompt. The guidance appears only while the tool is registered for the viewing scope, and its
-`retirement` line removes it when the tool goes away.
+prompt. The tool registers through `ctx.tools.register`, the registry entry point every DSH release
+exposes, so a step declares it regardless of the credential state; the guidance appears while that
+registration resolves for the viewing scope. A call that finds no credential fails with a structured
+error naming the setting to change, rather than hiding the tool.
 
 The result carries the canonical pages as lossless JSON, plus a rendered text block: a trust notice,
 one `--- Page N ---` section per returned page with an incomplete page marked, an omitted-page note when

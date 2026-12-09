@@ -72,8 +72,9 @@ bundle 自己插入该行，不需要其它配置：
       name: '@marecgents/dsh-tool-ocr'
 ```
 
-`ocr` 需要 `tools`、`fs`、`deepseekAuth`、`systemPrompt`、`agents` 五个服务，`dsh-base` 组合都会挂载。
-`deepseekAuth` 提供凭据；`fs` 让沙箱策略决定模型给出的路径能否被读取。
+`ocr` 需要 `tools`、`fs`、`systemPrompt` 三个服务，`dsh-base` 组合都会挂载。`fs` 让沙箱策略决定模型
+给出的路径能否被读取。凭据服务（`credentials` 与 `deepseekAccount`）在调用发生时通过 `ctx.get` 读取，
+因此某个凭据服务缺席时插件仍能启动，并在调用时如实报告缺凭据。
 
 <a id="credential-modes"></a>
 ## 三种凭据方式
@@ -148,8 +149,8 @@ DeepSeek Search / Fetch API 的规则一致。
 
 插件保留内置 web 工具的切分：模型可见的 schema、上限与文本，与端点、凭据、报文格式分开。
 `src/format.js` 与 `src/target.js` 完全不依赖框架，因此上限、格式化、以及三种凭据方式都能用
-`node --test` 在无 Cordis 上下文时覆盖。传输层通过 `ctx.deepseekAuth` 解析凭据而不是自己去读密钥，
-所以 API key、已登录账号、以及未来的凭据类型都不需要改这里。
+`node --test` 在无 Cordis 上下文时覆盖。传输层通过 `ctx.get('credentials')` 与 `ctx.get('deepseekAccount')`
+读取凭据，而不是自己打开凭据库，所以 API key、已登录账号、以及未来的凭据类型都不需要改这里。
 
 ### 源文件地图
 
@@ -160,7 +161,6 @@ DeepSeek Search / Fetch API 的规则一致。
 | `src/format.js` | 纯函数：上限、页选择、模型可见文本、呈现数据 |
 | `src/target.js` | 纯函数：三种凭据方式的端点与凭据解析 |
 | `src/client.js` | multipart 上传、状态码分类、响应解码 |
-| `src/readiness.js` | 端点能为该会话路由鉴权时，逐 Agent 控制可见性 |
 | `src/trust.js` | 让识别文本保持在智能体指令之外的模型可见标注 |
 | `cordis.patch.yml` | 本 bundle 插入的那一行 |
 | `locale/*.json` | 各语言的插件管理器标题、描述与详情文档 |
@@ -171,15 +171,17 @@ DeepSeek Search / Fetch API 的规则一致。
 2. `parseOcrArgs` 校验文件、purpose 与页选择的上限，并转成 `ToolArgsError`。
 3. `ctx.fs.resolve` 与 `ctx.fs.readBytes` 在文件系统接缝内读取文件，沙箱策略决定能否读取；
    读取前先与 100 MiB 限制比对大小。
-4. `resolveOcrTarget` 向 `ctx.deepseekAuth` 询问调用方 Agent 模型路由对应的凭据候选，
-   `recognize` 发送第一个解析成功的凭据。
+4. `resolveOcrTarget` 按调用方 Agent 的模型路由排出账号与 API key 两类来源，
+   `recognize` 发送第一个成功释放凭据的来源。
 5. 响应页按 `maxPages` 与 `maxOutputChars` 收敛，被截断时写入 `truncated`，让模型知道要再要一段页码。
 
 <a id="model-experience"></a>
 ## 模型体验
 
-模型看到一个工具 `ocr`、三个参数，以及系统提示词中的一小节指引。该指引只在工具对当前视图作用域
-注册时出现，其 `retirement` 行在工具消失时一并撤下。
+模型看到一个工具 `ocr`、三个参数，以及系统提示词中的一小节指引。工具通过 `ctx.tools.register`
+注册——这是每个 DSH 版本都暴露的注册入口，因此无论凭据状态如何，模型步都会声明它；当该注册对当前
+视图作用域可解析时，指引随之出现。找不到凭据的调用会返回点名了该改哪个设置的结构化错误，而不是把
+工具藏起来。
 
 结果以无损 JSON 携带规整后的页数据，另附一段渲染文本：信任提示、每页一个 `--- Page N ---` 段落
 （不完整的页会被标出）、被上限截断时的省略说明、以及服务报告的 Token 用量。呈现元数据携带文件名、

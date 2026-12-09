@@ -22,8 +22,7 @@ import {
   presentOcrCall,
   presentOcrResult,
 } from './format.js'
-import { addWhenRouteReady } from './readiness.js'
-import { isOcrReady, resolveOcrTarget } from './target.js'
+import { resolveOcrTarget } from './target.js'
 
 export {
   DEFAULT_OCR_MAX_OUTPUT_CHARS,
@@ -199,18 +198,18 @@ export function applyOcrTool(ctx, options) {
     presentResult: (args, result) => presentOcrResult(args, result),
   })
 
-  const registry = addWhenRouteReady(
-    ctx,
-    tool,
-    provider => isOcrReady(ctx, { ...options.settings(), llmProvider: provider }),
-  )
+  // `ctx.tools.register` is the registry API every DSH release exposes. The
+  // per-Agent `AgentToolRegistry` gate is newer than the build this bundle must
+  // run on, so the tool stays visible and fails with a structured credential
+  // error when no credential resolves, which is the documented fallback.
+  ctx.effect(() => ctx.tools.register(tool), `tool-ocr.${tool.name}`)
 
   ctx.systemPrompt.section({
     // Section orders are allocated centrally; this plugin has no allocated name,
     // so its guidance sits immediately after the web tools' guidance.
     name: 'tool:ocr',
     order: ctx.systemPrompt.getSectionOrder('TOOL_WEB_FETCH') + 1,
-    text: ({ scope }) => registry.get('ocr', scope) === undefined
+    text: ({ scope }) => ctx.tools.get(tool.name, scope) === undefined
       ? ''
       : 'ocr returns text recognized from one local document or image. Page sections are separated by'
         + ' `--- Page N ---`. A page marked incomplete reached its output limit. Layout markers such as'
