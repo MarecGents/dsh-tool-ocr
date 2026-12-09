@@ -1,16 +1,12 @@
 /**
- * The OCR configuration page, browser half.
+ * The OCR configuration section, browser half.
  *
  * It registers into the Plugins page's native `plugins.bundle.config` slot,
- * keyed by this package name, so the card's own page renders these controls
- * between its description and its rows — the same place `dsh-context` and the
- * plugin market put theirs. The Host hands the entry a `form` — accepted values
- * plus one revision-fenced `mutate` — so this card only stages drafts and
- * submits them; it never reads the file system or a credential.
- *
- * The artifact is the DSH client module format: a factory registered with the
- * page's module loader, resolving React and the UI primitives from the browser
- * module table instead of bundling them.
+ * keyed by this package name, so it renders on the plugin card between the
+ * description and the component rows — where `dsh-context` and the plugin
+ * market put theirs. The section drives its own form over this plugin's row
+ * configuration (`ctx.configForms.get('tool-ocr')`), because a bundle that
+ * declares no bundle-level configuration is handed no `form` prop.
  */
 
 window.__ModuleLoader__.load({
@@ -19,16 +15,17 @@ window.__ModuleLoader__.load({
     const module = { exports: {} }
     const exports = module.exports
     const React = require('react')
-    const { SettingsForm, SettingsValueField } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const {
+      SettingsForm, SettingsValueField, SettingsFormModel, settingsTextField, settingsNumberField,
+    } = require('@deepseek-ai/dsh-client-ui-primitives')
 
-    /** Dictionary namespace owned by this page. */
+    /** Dictionary namespace owned by this section. */
     const NS = 'settings.toolOcr'
 
-    /** The bundle page this configuration is keyed by: the bundle's package name. */
+    /** The bundle page this section is keyed by: the bundle's package name. */
     const BUNDLE_KEY = '@marecgents/dsh-tool-ocr'
 
     const en = {
-      summary: 'Credential source, default purpose, and the page and character bounds of one ocr call.',
       credentialSection: 'Credential',
       billingLabel: 'Credential source',
       billingHint: 'auto follows the conversation, account uses the signed-in DeepSeek account, api-key uses the stored key below.',
@@ -54,7 +51,6 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      summary: '凭据来源、默认 purpose、以及一次 ocr 调用的页数与字符上限。',
       credentialSection: '凭据',
       billingLabel: '凭据来源',
       billingHint: 'auto 跟随会话；account 用已登录的 DeepSeek 账号；api-key 用下面填写的密钥引用。',
@@ -79,13 +75,10 @@ window.__ModuleLoader__.load({
       unavailable: '该配置当前不可用',
     }
 
-    /** Client services this page needs. */
-    const inject = ['slots', 'locale']
+    /** Client services this section needs. */
+    const inject = ['slots', 'locale', 'configForms']
 
-    /**
-     * Fields this page edits, in display order: name, label key, hint key,
-     * and whether the value is numeric.
-     */
+    /** Fields this section edits: name, label key, hint key, numeric. */
     const FIELDS = [
       ['billing', 'billingLabel', 'billingHint', false],
       ['baseURL', 'baseURLLabel', 'baseURLHint', false],
@@ -95,100 +88,61 @@ window.__ModuleLoader__.load({
       ['maxOutputChars', 'maxOutputCharsLabel', 'maxOutputCharsHint', true],
     ]
 
-    /** The section heading a field belongs to. */
+    /** Which section each field belongs to. */
     const SECTION_OF = { billing: 'credentialSection', baseURL: 'credentialSection', apiKeyEnv: 'credentialSection' }
 
-    /** Stored value as the draft text the control shows. */
-    const asText = value => value === undefined || value === null ? '' : String(value)
-
-    /** Whether one draft is a value the Host would accept. */
-    const isInvalid = (raw, numeric) =>
-      numeric && raw.trim() !== '' && !(Number.isInteger(Number(raw)) && Number(raw) >= 1)
-
     /**
-     * Mount the OCR configuration card on the Plugins page.
+     * Mount the configuration section on the plugin card.
      * @param ctx - the browser plugin context.
      */
     function apply(ctx) {
       const t = ctx.locale.bind(NS)
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'tool-ocr: dictionaries')
 
-      /**
-       * One configuration entry: a summary line on the bundle's page, and the
-       * controls once the entry is opened.
-       * @param props - the owner's `view` and the row's configuration form.
-       */
-      function ToolOcrConfig(props) {
-        const { view, form } = props
-        // The bundle slot renders the page only; the description above it is the summary.
-        if (view !== 'page' || form === undefined) return null
-        return React.createElement(ToolOcrForm, { form, t })
-      }
+      const scope = ctx.configForms.get('tool-ocr')
+      const form = new SettingsFormModel(scope, [
+        settingsTextField('billing'),
+        settingsTextField('baseURL'),
+        settingsTextField('apiKeyEnv'),
+        settingsTextField('purpose'),
+        settingsNumberField('maxPages'),
+        settingsNumberField('maxOutputChars'),
+      ])
+      ctx.effect(() => () => { form.dispose() }, 'tool-ocr: form subscription')
 
-      /**
-       * The staged controls. Every edit stays a draft until one save sends all
-       * of them with the revision the page read.
-       * @param props - the row's configuration form and the locale reader.
-       */
-      function ToolOcrForm({ form, t }) {
-        const snapshot = form.state
-        const values = snapshot.value ?? {}
-        const [drafts, setDrafts] = React.useState({})
-        const [saving, setSaving] = React.useState(false)
-        const [failed, setFailed] = React.useState(false)
+      // One projection the section reads through React, rebuilt on every form or
+      // scope change so a save, a reset, or a Host refresh repaints the controls.
+      const store = form.bind(() => ({
+        shell: form.shell(),
+        fields: Object.fromEntries(FIELDS.map(([name]) => [name, form.field(name)])),
+      }))
 
-        const textOf = name => name in drafts ? drafts[name] : asText(values[name])
-        const edits = FIELDS.filter(([name]) => name in drafts && drafts[name] !== asText(values[name]))
-        const dirty = edits.length > 0
-        const invalid = FIELDS.some(([name, , , numeric]) => isInvalid(textOf(name), numeric))
-
-        const edit = (name, text) => {
-          setFailed(false)
-          setDrafts(current => ({ ...current, [name]: text }))
-        }
-        const reset = name => {
-          setFailed(false)
-          setDrafts(current => {
-            const next = { ...current }
-            delete next[name]
-            return next
-          })
-        }
-        const discard = () => { setFailed(false); setDrafts({}) }
-        const save = async () => {
-          setSaving(true)
-          setFailed(false)
-          const ops = []
-          for (const [name, , , numeric] of FIELDS) {
-            if (!(name in drafts)) continue
-            const raw = drafts[name]
-            if (raw.trim() === '') { ops.push({ op: 'unset', path: [name] }); continue }
-            ops.push({ op: 'set', path: [name], value: numeric ? Number(raw) : raw })
-          }
-          let accepted = false
-          try { accepted = await form.mutate(ops, snapshot.revision) }
-          catch (_refused) { accepted = false }
-          setSaving(false)
-          if (accepted) setDrafts({})
-          else setFailed(true)
-        }
-
-        const control = ([name, labelKey, hintKey, numeric]) => React.createElement(SettingsValueField, {
+      /** One field's props from the projected draft. */
+      const control = (field, fields, disabled, t) => {
+        const [name, labelKey, hintKey, numeric] = field
+        const state = fields[name]
+        return React.createElement(SettingsValueField, {
           key: name,
           id: `tool-ocr-${name}`,
           label: t(labelKey),
           hint: t(hintKey),
-          text: textOf(name),
-          overridden: name in drafts && drafts[name] !== asText(values[name]),
-          invalid: isInvalid(textOf(name), numeric),
+          text: state.text,
+          overridden: state.overridden,
+          invalid: state.invalid,
           overriddenLabel: t('overridden'),
           resetLabel: t('reset'),
           invalidLabel: t('invalid'),
-          disabled: snapshot.writable === false,
-          onEdit: text => edit(name, text),
-          onReset: () => reset(name),
+          disabled,
+          onEdit: text => form.actions().edit(name, text),
+          onReset: () => form.actions().resetField(name),
         })
+      }
 
+      /** The section: the shared frame around this plugin's controls. */
+      function ToolOcrConfig() {
+        const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot)
+        const shell = snapshot.shell
+        if (!shell.available) return null
         const children = []
         let section
         for (const field of FIELDS) {
@@ -200,9 +154,8 @@ window.__ModuleLoader__.load({
               style: { margin: '16px 0 6px', fontSize: '13px', fontWeight: 600, opacity: 0.65 },
             }, t(owner)))
           }
-          children.push(control(field))
+          children.push(control(field, snapshot.fields, !shell.writable, t))
         }
-
         return React.createElement(SettingsForm, {
           labels: {
             unavailable: t('unavailable'),
@@ -211,16 +164,9 @@ window.__ModuleLoader__.load({
             save: t('save'),
             saving: t('saving'),
           },
-          state: {
-            available: snapshot.status === 'ready',
-            writable: snapshot.writable !== false,
-            dirty,
-            invalid,
-            saving,
-            failed,
-          },
-          onSave: () => { void save() },
-          onDiscard: discard,
+          state: shell,
+          onSave: () => { void form.save() },
+          onDiscard: () => form.actions().discard(),
         }, ...children)
       }
 

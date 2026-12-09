@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "文字识别（OCR）",
+    "title": "文件 OCR（DeepSeek 官方 API）",
     "description": "用 DeepSeek OCR 逐页识别 PDF、Word、PowerPoint 与图片中的文字。",
     "detail": "docs/DETAIL.md"
   }
