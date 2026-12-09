@@ -40,6 +40,8 @@ window.__ModuleLoader__.load({
       outputSection: 'Pages and output',
       purposeLabel: 'Default purpose',
       purposeHint: 'text_recognition or rich_layout_recognition.',
+      purposeText: 'Text recognition',
+      purposeRich: 'Rich layout recognition',
       maxPagesLabel: 'Maximum pages returned',
       maxPagesHint: 'Upper bound on the pages one ocr call returns.',
       maxOutputCharsLabel: 'Maximum output characters',
@@ -68,6 +70,8 @@ window.__ModuleLoader__.load({
       outputSection: '页数与输出',
       purposeLabel: '默认 purpose',
       purposeHint: 'text_recognition 或 rich_layout_recognition。',
+      purposeText: '文字识别',
+      purposeRich: '富版面识别',
       maxPagesLabel: '最多返回页数',
       maxPagesHint: '一次 ocr 调用返回的页数上限。',
       maxOutputCharsLabel: '最多输出字符',
@@ -87,22 +91,64 @@ window.__ModuleLoader__.load({
 
     /** Credential sources in menu order; the official API bills per page, so this picks the payer only. */
     const BILLINGS = [
-      { id: 'auto', label: 'billingAuto' },
-      { id: 'account', label: 'billingAccount' },
-      { id: 'api-key', label: 'billingApiKey' },
+      { id: 'auto', labelKey: 'billingAuto' },
+      { id: 'account', labelKey: 'billingAccount' },
+      { id: 'api-key', labelKey: 'billingApiKey' },
     ]
 
-    /** Fields this section edits: name, label key, hint key, numeric. */
-    const FIELDS = [
+    /** Credential sub-fields, rendered inside the gray panel. */
+    const CREDENTIAL_FIELDS = [
       ['baseURL', 'baseURLLabel', 'baseURLHint', false],
       ['apiKeyEnv', 'apiKeyEnvLabel', 'apiKeyEnvHint', false],
-      ['purpose', 'purposeLabel', 'purposeHint', false],
+    ]
+
+    /** Output sub-fields, rendered inside the second gray panel. */
+    const OUTPUT_FIELDS = [
       ['maxPages', 'maxPagesLabel', 'maxPagesHint', true],
       ['maxOutputChars', 'maxOutputCharsLabel', 'maxOutputCharsHint', true],
     ]
 
-    /** Which section each field belongs to. */
-    const SECTION_OF = { baseURL: 'credentialSection', apiKeyEnv: 'credentialSection' }
+    /** Every plain field the form edits. */
+    const FIELDS = [...CREDENTIAL_FIELDS, ...OUTPUT_FIELDS]
+
+    /** Names the projection carries: the two dropdowns plus every plain field. */
+    const FIELD_NAMES = ['billing', 'purpose', ...FIELDS.map(([name]) => name)]
+
+    /** Purpose values in menu order. */
+    const PURPOSES = [
+      { id: 'text_recognition', labelKey: 'purposeText' },
+      { id: 'rich_layout_recognition', labelKey: 'purposeRich' },
+    ]
+
+    /**
+     * The built-in settings page's own measurements, copied from
+     * `WebSearchCard.module.css`, including the theme variables so the controls
+     * follow light and dark mode instead of hard-coded colors.
+     */
+    const CSS = {
+      section: { display: 'flex', flexDirection: 'column' },
+      sectionGap: { marginTop: '32px' },
+      sectionTitle: {
+        margin: 0, fontSize: '14px', fontWeight: 500, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)',
+      },
+      field: { display: 'flex', flexDirection: 'column', gap: '6px', padding: '8px 0 12px' },
+      selector: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+        width: '100%', height: '34px', padding: '0 12px',
+        border: '0.5px solid var(--dsw-alias-border-l4)', borderRadius: 'var(--dsw-radius-md)',
+        background: 'var(--dsw-alias-bg-layer-3)', font: 'inherit', fontSize: '13px', lineHeight: '1.5',
+        color: 'var(--dsw-alias-label-primary)', textAlign: 'start',
+      },
+      selectorLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      chevron: { flex: 'none', color: 'var(--dsw-alias-label-tertiary)' },
+      panel: {
+        display: 'flex', flexDirection: 'column', padding: '0 16px',
+        borderRadius: 'var(--dsw-radius-md)', background: 'var(--dsw-alias-bg-module-platform)',
+      },
+      panelField: { display: 'flex', flexDirection: 'column', gap: '6px', padding: '12px 0' },
+      panelLabel: { fontSize: '13px', fontWeight: 500, lineHeight: '1.5', color: 'var(--dsw-alias-label-primary)' },
+      hint: { margin: 0, fontSize: '12px', lineHeight: '1.5', color: 'var(--dsw-alias-label-tertiary)' },
+    }
 
     /**
      * Mount the configuration section on the plugin card.
@@ -125,36 +171,33 @@ window.__ModuleLoader__.load({
 
       // One projection the section reads through React, rebuilt on every form or
       // scope change so a save, a reset, or a Host refresh repaints the controls.
-      // `billing` has its own dropdown, so it is not in FIELDS, but the section
-      // still reads it here; projecting only FIELDS would leave it undefined.
-      const FIELD_NAMES = ['billing', ...FIELDS.map(([name]) => name)]
+      // `billing` and `purpose` have their own dropdowns, so they are not in
+      // FIELDS, but the section reads them here; projecting only FIELDS would
+      // leave them undefined and blank the whole card.
       const store = form.bind(() => ({
         shell: form.shell(),
         fields: Object.fromEntries(FIELD_NAMES.map(name => [name, form.field(name)])),
       }))
 
       /** A dropdown matching the built-in provider menus: a trigger plus a portal list. */
-      function BillingMenu({ value, disabled, onSelect, t }) {
+      function SelectMenu({ options, value, disabled, onSelect, t }) {
         const [open, setOpen] = React.useState(false)
         const shown = open && !disabled
-        const current = BILLINGS.find(entry => entry.id === value) ?? BILLINGS[0]
+        const current = options.find(entry => entry.id === value) ?? options[0]
         const anchor = React.createElement('button', {
           type: 'button',
           disabled,
           'aria-haspopup': 'menu',
           'aria-expanded': shown,
-          style: {
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
-            padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(128,128,128,0.35)',
-            background: 'transparent', color: 'inherit', font: 'inherit',
-            cursor: disabled ? 'default' : 'pointer', textAlign: 'left',
-          },
+          style: { ...CSS.selector, cursor: disabled ? 'default' : 'pointer' },
           onClick: () => setOpen(previous => !previous),
-        }, React.createElement('span', null, t(current.label)), React.createElement(IconChevronDownOutlineRegular, null))
+        },
+        React.createElement('span', { style: CSS.selectorLabel }, t(current.labelKey)),
+        React.createElement(IconChevronDownOutlineRegular, { style: CSS.chevron }))
         return React.createElement(Menu, {
           open: shown,
           onClose: () => setOpen(false),
-          items: BILLINGS.map(entry => ({ id: entry.id, label: t(entry.label) })),
+          items: options.map(entry => ({ id: entry.id, label: t(entry.labelKey) })),
           selectedId: current.id,
           onSelect: (id) => {
             setOpen(false)
@@ -167,16 +210,30 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The credential-source control: label, dropdown, and explanation. */
-      const billingBlock = (snapshot, shell, t) => React.createElement('div', { key: 'billing' },
-        React.createElement('div', { style: { fontSize: '13px', fontWeight: 600, margin: '8px 0 4px' } }, t('billingLabel')),
-        React.createElement(BillingMenu, {
-          value: snapshot.fields.billing?.text || 'auto',
-          disabled: !shell.writable,
-          onSelect: id => form.actions().edit('billing', id),
-          t,
-        }),
-        React.createElement('div', { style: { fontSize: '12px', opacity: 0.6, margin: '4px 0 12px' } }, t('billingHint')))
+      /** One section: a title and its controls, spaced like the built-in page. */
+      const section = (key, gap, children) => React.createElement('div', {
+        key: `section-${key}`,
+        style: gap ? { ...CSS.section, ...CSS.sectionGap } : CSS.section,
+      }, ...children)
+
+      /** A section title, in the built-in page's own sizing. */
+      const sectionTitle = (key, t) => React.createElement('div', { key: `title-${key}`, style: CSS.sectionTitle }, t(key))
+
+      /** The gray panel a section's settings sit in. */
+      const panel = (key, children) => React.createElement('div', { key, style: CSS.panel }, ...children)
+
+      /** A label, its dropdown, and the explanation under it. */
+      const selectField = (field, labelKey, hintKey, options, fields, disabled, t, style = CSS.field) =>
+        React.createElement('div', { key: field, style },
+          React.createElement('div', { style: CSS.panelLabel }, t(labelKey)),
+          React.createElement(SelectMenu, {
+            options,
+            value: fields[field]?.text || options[0].id,
+            disabled,
+            onSelect: id => form.actions().edit(field, id),
+            t,
+          }),
+          React.createElement('div', { style: CSS.hint }, t(hintKey)))
 
       /** One field's props from the projected draft. */
       const control = (field, fields, disabled, t) => {
@@ -204,20 +261,21 @@ window.__ModuleLoader__.load({
         const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot)
         const shell = snapshot.shell
         if (!shell.available) return null
-        const children = []
-        let section
-        for (const field of FIELDS) {
-          const owner = SECTION_OF[field[0]] ?? 'outputSection'
-          if (owner !== section) {
-            section = owner
-            children.push(React.createElement('h3', {
-              key: `section-${owner}`,
-              style: { margin: '16px 0 6px', fontSize: '13px', fontWeight: 600, opacity: 0.65 },
-            }, t(owner)))
-            if (owner === 'credentialSection') children.push(billingBlock(snapshot, shell, t))
-          }
-          children.push(control(field, snapshot.fields, !shell.writable, t))
-        }
+        const disabled = !shell.writable
+        const children = [
+          section('credential', false, [
+            sectionTitle('credentialSection', t),
+            selectField('billing', 'billingLabel', 'billingHint', BILLINGS, snapshot.fields, disabled, t),
+            panel('credential-panel', CREDENTIAL_FIELDS.map(field => control(field, snapshot.fields, disabled, t))),
+          ]),
+          section('output', true, [
+            sectionTitle('outputSection', t),
+            panel('output-panel', [
+              selectField('purpose', 'purposeLabel', 'purposeHint', PURPOSES, snapshot.fields, disabled, t, CSS.panelField),
+              ...OUTPUT_FIELDS.map(field => control(field, snapshot.fields, disabled, t)),
+            ]),
+          ]),
+        ]
         return React.createElement(SettingsForm, {
           labels: {
             unavailable: t('unavailable'),

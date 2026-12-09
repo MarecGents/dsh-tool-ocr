@@ -70,16 +70,29 @@ test('the configuration section renders without throwing', async () => {
   assert.ok(page, 'the page renders an element')
   assert.equal(page.type, 'SettingsForm')
   const types = page.children.map(child => child.type)
-  assert.deepEqual(types, [
-    'h3', 'div', 'SettingsValueField', 'SettingsValueField',
-    'h3', 'SettingsValueField', 'SettingsValueField', 'SettingsValueField',
-  ])
-  const billing = page.children[1]
-  const menuElement = billing.children[1]
-  assert.equal(menuElement.type.name, 'BillingMenu', 'the credential source is a dropdown')
-  const menu = menuElement.type(menuElement.props)
+  assert.deepEqual(types, ['div', 'div'])
+  // [credential section, output section]
+  const credential = page.children[0]
+  assert.deepEqual(credential.children.map(child => child.type), ['div', 'div', 'div'])
+  const credentialMenu = credential.children[1].children[1]
+  assert.equal(credentialMenu.type.name, 'SelectMenu', 'the credential source is a dropdown')
+  const menu = credentialMenu.type(credentialMenu.props)
   assert.equal(menu.type, 'Menu')
   assert.deepEqual(menu.props.items.map(item => item.id), ['auto', 'account', 'api-key'])
+  // A label key that the option objects and the readers disagree about renders
+  // an empty menu and an empty trigger, so both are asserted here.
+  assert.deepEqual(menu.props.items.map(item => item.label), ['billingAuto', 'billingAccount', 'billingApiKey'])
+  assert.equal(menu.props.anchor.children[0].children[0], 'billingAuto', 'the trigger shows a label')
+  assert.equal(menu.props.anchor.props.style.height, '34px', 'the trigger matches the built-in selector')
+  const credentialPanel = credential.children[2]
+  assert.equal(credentialPanel.props.style.borderRadius, 'var(--dsw-radius-md)')
+  assert.deepEqual(credentialPanel.children.map(child => child.type), ['SettingsValueField', 'SettingsValueField'])
+  const outputPanel = page.children[1].children[1]
+  assert.deepEqual(outputPanel.children.map(child => child.type), ['div', 'SettingsValueField', 'SettingsValueField'])
+  const purposeElement = outputPanel.children[0].children[1]
+  const purposeMenu = purposeElement.type(purposeElement.props)
+  assert.equal(purposeMenu.props.anchor.children[0].children[0], 'purposeText', 'the purpose trigger shows a label')
+  assert.deepEqual(purposeMenu.props.items.map(item => item.id), ['text_recognition', 'rich_layout_recognition'])
 })
 
 test('the section stays blank only while the namespace is not served', async () => {
