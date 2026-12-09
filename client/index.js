@@ -125,9 +125,12 @@ window.__ModuleLoader__.load({
 
       // One projection the section reads through React, rebuilt on every form or
       // scope change so a save, a reset, or a Host refresh repaints the controls.
+      // `billing` has its own dropdown, so it is not in FIELDS, but the section
+      // still reads it here; projecting only FIELDS would leave it undefined.
+      const FIELD_NAMES = ['billing', ...FIELDS.map(([name]) => name)]
       const store = form.bind(() => ({
         shell: form.shell(),
-        fields: Object.fromEntries(FIELDS.map(([name]) => [name, form.field(name)])),
+        fields: Object.fromEntries(FIELD_NAMES.map(name => [name, form.field(name)])),
       }))
 
       /** A dropdown matching the built-in provider menus: a trigger plus a portal list. */
@@ -168,7 +171,7 @@ window.__ModuleLoader__.load({
       const billingBlock = (snapshot, shell, t) => React.createElement('div', { key: 'billing' },
         React.createElement('div', { style: { fontSize: '13px', fontWeight: 600, margin: '8px 0 4px' } }, t('billingLabel')),
         React.createElement(BillingMenu, {
-          value: snapshot.fields.billing.text || 'auto',
+          value: snapshot.fields.billing?.text || 'auto',
           disabled: !shell.writable,
           onSelect: id => form.actions().edit('billing', id),
           t,
