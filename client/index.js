@@ -16,7 +16,8 @@ window.__ModuleLoader__.load({
     const exports = module.exports
     const React = require('react')
     const {
-      SettingsForm, SettingsValueField, SettingsFormModel, settingsTextField, settingsNumberField,
+      Menu, IconChevronDownOutlineRegular, SettingsForm, SettingsValueField, SettingsFormModel,
+      settingsTextField, settingsNumberField,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
 
     /** Dictionary namespace owned by this section. */
@@ -29,6 +30,9 @@ window.__ModuleLoader__.load({
       credentialSection: 'Credential',
       billingLabel: 'Credential source',
       billingHint: 'auto follows the conversation, account uses the signed-in DeepSeek account, api-key uses the stored key below.',
+      billingAuto: 'Automatic',
+      billingAccount: 'Signed-in DeepSeek account',
+      billingApiKey: 'DeepSeek API key',
       baseURLLabel: 'Endpoint base',
       baseURLHint: 'Leave empty for the official DeepSeek endpoint; set it together with the key reference for a custom endpoint.',
       apiKeyEnvLabel: 'API key reference',
@@ -54,6 +58,9 @@ window.__ModuleLoader__.load({
       credentialSection: '凭据',
       billingLabel: '凭据来源',
       billingHint: 'auto 跟随会话；account 用已登录的 DeepSeek 账号；api-key 用下面填写的密钥引用。',
+      billingAuto: '自动',
+      billingAccount: '已登录的 DeepSeek 账号',
+      billingApiKey: 'DeepSeek API Key',
       baseURLLabel: '端点基址',
       baseURLHint: '留空表示官方 DeepSeek 端点；自定义端点时与密钥引用一起填写。',
       apiKeyEnvLabel: 'API key 引用',
@@ -78,9 +85,15 @@ window.__ModuleLoader__.load({
     /** Client services this section needs. */
     const inject = ['slots', 'locale', 'configForms']
 
+    /** Credential sources in menu order; the official API bills per page, so this picks the payer only. */
+    const BILLINGS = [
+      { id: 'auto', label: 'billingAuto' },
+      { id: 'account', label: 'billingAccount' },
+      { id: 'api-key', label: 'billingApiKey' },
+    ]
+
     /** Fields this section edits: name, label key, hint key, numeric. */
     const FIELDS = [
-      ['billing', 'billingLabel', 'billingHint', false],
       ['baseURL', 'baseURLLabel', 'baseURLHint', false],
       ['apiKeyEnv', 'apiKeyEnvLabel', 'apiKeyEnvHint', false],
       ['purpose', 'purposeLabel', 'purposeHint', false],
@@ -89,7 +102,7 @@ window.__ModuleLoader__.load({
     ]
 
     /** Which section each field belongs to. */
-    const SECTION_OF = { billing: 'credentialSection', baseURL: 'credentialSection', apiKeyEnv: 'credentialSection' }
+    const SECTION_OF = { baseURL: 'credentialSection', apiKeyEnv: 'credentialSection' }
 
     /**
      * Mount the configuration section on the plugin card.
@@ -116,6 +129,51 @@ window.__ModuleLoader__.load({
         shell: form.shell(),
         fields: Object.fromEntries(FIELDS.map(([name]) => [name, form.field(name)])),
       }))
+
+      /** A dropdown matching the built-in provider menus: a trigger plus a portal list. */
+      function BillingMenu({ value, disabled, onSelect, t }) {
+        const [open, setOpen] = React.useState(false)
+        const shown = open && !disabled
+        const current = BILLINGS.find(entry => entry.id === value) ?? BILLINGS[0]
+        const anchor = React.createElement('button', {
+          type: 'button',
+          disabled,
+          'aria-haspopup': 'menu',
+          'aria-expanded': shown,
+          style: {
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
+            padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(128,128,128,0.35)',
+            background: 'transparent', color: 'inherit', font: 'inherit',
+            cursor: disabled ? 'default' : 'pointer', textAlign: 'left',
+          },
+          onClick: () => setOpen(previous => !previous),
+        }, React.createElement('span', null, t(current.label)), React.createElement(IconChevronDownOutlineRegular, null))
+        return React.createElement(Menu, {
+          open: shown,
+          onClose: () => setOpen(false),
+          items: BILLINGS.map(entry => ({ id: entry.id, label: t(entry.label) })),
+          selectedId: current.id,
+          onSelect: (id) => {
+            setOpen(false)
+            if (id !== current.id) onSelect(id)
+          },
+          portal: true,
+          autoFocus: true,
+          minWidthFromAnchor: true,
+          anchor,
+        })
+      }
+
+      /** The credential-source control: label, dropdown, and explanation. */
+      const billingBlock = (snapshot, shell, t) => React.createElement('div', { key: 'billing' },
+        React.createElement('div', { style: { fontSize: '13px', fontWeight: 600, margin: '8px 0 4px' } }, t('billingLabel')),
+        React.createElement(BillingMenu, {
+          value: snapshot.fields.billing.text || 'auto',
+          disabled: !shell.writable,
+          onSelect: id => form.actions().edit('billing', id),
+          t,
+        }),
+        React.createElement('div', { style: { fontSize: '12px', opacity: 0.6, margin: '4px 0 12px' } }, t('billingHint')))
 
       /** One field's props from the projected draft. */
       const control = (field, fields, disabled, t) => {
@@ -153,6 +211,7 @@ window.__ModuleLoader__.load({
               key: `section-${owner}`,
               style: { margin: '16px 0 6px', fontSize: '13px', fontWeight: 600, opacity: 0.65 },
             }, t(owner)))
+            if (owner === 'credentialSection') children.push(billingBlock(snapshot, shell, t))
           }
           children.push(control(field, snapshot.fields, !shell.writable, t))
         }
