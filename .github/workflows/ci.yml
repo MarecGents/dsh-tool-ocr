@@ -12,6 +12,12 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push supersedes the run in flight, so a burst of commits reports once
+# instead of failing once per commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
