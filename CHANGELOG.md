@@ -6,7 +6,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.0.0] — 2026-12-10
+## [0.1.0] — 2026-12-10
 
 First stable release.
 
@@ -35,5 +35,5 @@ First stable release.
 - Every wire failure carries a stable code and names the setting to change, so a
   missing credential never reads as a network failure.
 
-[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v1.0.0
+[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.0
