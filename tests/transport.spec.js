@@ -113,6 +113,71 @@ test('recognize maps a rejected request to the documented failure', async () => 
   })
 })
 
+test('recognize refuses an empty file before spending an upload', async () => {
+  const calls = stubFetch(async () => new Response(JSON.stringify(PAYLOAD), { status: 200 }))
+  await assert.rejects(recognize(request({ file: { name: 'empty.txt', bytes: new Uint8Array([]) } })), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.match(error.message, /is empty/u)
+    return true
+  })
+  assert.equal(calls.length, 0, 'nothing was uploaded')
+})
+
+test('recognize names the cause of a transport failure', async () => {
+  globalThis.fetch = async () => {
+    throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }) })
+  }
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.match(error.message, /the host name does not resolve \(ENOTFOUND\)/u)
+    return true
+  })
+})
+
+test('recognize ignores a failure body larger than the detail cap', async () => {
+  stubFetch(async () => new Response('<html>gateway</html>', {
+    status: 502, headers: { 'content-type': 'text/html', 'content-length': '9999999' },
+  }))
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.doesNotMatch(error.message, /gateway/u, 'the page is not read or reported')
+    assert.match(error.message, /HTTP 502/u, 'the status alone names the failure')
+    return true
+  })
+})
+
+test('recognize trims a long provider detail', async () => {
+  stubFetch(async () => new Response(JSON.stringify({ error: { message: 'x'.repeat(5000) } }), {
+    status: 400, headers: { 'content-type': 'application/json' },
+  }))
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.doesNotMatch(error.message, /x{600}/u, 'the detail is trimmed, not forwarded whole')
+    assert.match(error.message, /x{100}/u, 'a usable prefix of the detail survives')
+    return true
+  })
+})
+
+test('recognize reports the wait the service asks for', async () => {
+  stubFetch(async () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } }))
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.match(error.message, /retry after 30 seconds/u)
+    return true
+  })
+})
+
+test('recognize reads a Retry-After date as well as a count of seconds', async () => {
+  const at = new Date(Date.now() + 40_000).toUTCString()
+  stubFetch(async () => new Response('{}', { status: 503, headers: { 'retry-after': at } }))
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    const seconds = Number(/retry after (\d+) seconds/u.exec(error.message)?.[1])
+    assert.ok(seconds >= 30 && seconds <= 41, `a bounded wait, got ${seconds}`)
+    return true
+  })
+})
+
 test('recognize reports a provider error delivered with HTTP 200', async () => {
   stubFetch(async () => new Response('{"error":{"message":"unreadable page"}}', { status: 200 }))
   await assert.rejects(recognize(request()), (error) => {

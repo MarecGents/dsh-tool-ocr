@@ -14,6 +14,17 @@
 
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
+/** The wait the service asks for, in seconds: `Retry-After` is either seconds or an HTTP date. */
+function retryAfterSeconds(response) {
+  const header = response.headers.get('retry-after')
+  if (header === null) return undefined
+  const seconds = Number(header)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds)
+  const deadline = Date.parse(header)
+  return Number.isNaN(deadline) ? undefined : Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+}
+
+
 /** Largest accepted upload; the service answers 413 above it. */
 export const OCR_MAX_FILE_BYTES = 100 * 1024 * 1024
 
@@ -35,7 +46,7 @@ const STATUS_MESSAGE = {
   402: 'The DeepSeek account has insufficient balance for OCR',
   408: 'The upload was too slow: it must finish within 120 seconds, with no pause longer than 30 seconds',
   413: `The file is larger than the ${OCR_MAX_FILE_BYTES / (1024 * 1024)} MiB OCR limit`,
-  429: 'Too many OCR jobs are running for this DeepSeek account (at most 15 at once)',
+  429: 'Too many OCR jobs are running for this DeepSeek account; retry once the running ones finish',
   500: 'DeepSeek failed to upload the file or submit the OCR job',
   503: 'The OCR service is temporarily unavailable',
   504: 'Upload and submission exceeded the 180 second OCR limit',
@@ -139,14 +150,58 @@ function endpointError(custom, endpoint, message, cause) {
   )
 }
 
+/** What a transport failure most often means, keyed by the cause code the runtime reports. */
+const NETWORK_REASON = {
+  ENOTFOUND: 'the host name does not resolve',
+  EAI_AGAIN: 'name resolution is temporarily unavailable',
+  ECONNREFUSED: 'the connection was refused',
+  ECONNRESET: 'the connection was reset',
+  ETIMEDOUT: 'the connection timed out',
+  UND_ERR_CONNECT_TIMEOUT: 'the connection timed out',
+  CERT_HAS_EXPIRED: 'the endpoint certificate has expired',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'the endpoint certificate is self-signed',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'the endpoint certificate does not verify',
+}
+
+/**
+ * The readable half of a transport failure: its cause code when the runtime
+ * gives one, because `TypeError: fetch failed` alone does not say whether the
+ * host name is wrong or the connection was refused.
+ * @param error - the thrown transport error.
+ * @returns a phrase naming the cause, or the error's own text when it has none.
+ */
+function networkFailure(error) {
+  const code = error?.cause?.code ?? error?.code
+  const reason = typeof code === 'string' ? NETWORK_REASON[code] : undefined
+  return reason === undefined ? String(error) : `${reason} (${code})`
+}
+
 /** Read the provider's `error.message` from a failed HTTP response without throwing. */
+/** Longest provider detail kept in a failure message; longer bodies are not read. */
+const ERROR_DETAIL_BYTES = 64 * 1024
+
+/** Longest provider detail that reaches the model, so one bad body cannot bury the cause. */
+const ERROR_DETAIL_CHARS = 500
+
+/**
+ * The provider's own explanation of a failed request, when it sends one. A body
+ * over the cap is not read at all: a gateway error page is the common case, and
+ * buffering it would cost more than the status already says.
+ * @param response - the failed response.
+ * @returns the detail, or undefined when the body carries none.
+ */
 async function readErrorDetail(response) {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > ERROR_DETAIL_BYTES) return undefined
   try {
-    const parsed = await response.json()
-    if (!isRecord(parsed)) return undefined
+    const text = await response.text()
+    if (text.length > ERROR_DETAIL_BYTES) return undefined
+    const parsed = JSON.parse(text)
+    if (isRecord(parsed) === false) return undefined
     const detail = isRecord(parsed.error) ? parsed.error.message : parsed.error
-    if (typeof detail === 'string' && detail.length > 0) return detail
-    return typeof parsed.message === 'string' && parsed.message.length > 0 ? parsed.message : undefined
+    if (typeof detail === 'string' && detail.length > 0) return detail.slice(0, ERROR_DETAIL_CHARS)
+    return typeof parsed.message === 'string' && parsed.message.length > 0
+      ? parsed.message.slice(0, ERROR_DETAIL_CHARS) : undefined
   } catch (_unreadableBody) {
     // A gateway error body is often empty or not JSON; the status is already reported.
     return undefined
@@ -264,6 +319,11 @@ export function decodeOcrResult(payload) {
 export async function recognize(request, signal) {
   throwIfAborted(signal)
   const { file, purpose, auth, custom, timeoutMs } = request
+  // A truncated or placeholder file would cost an upload and come back as a 400;
+  // refuse it here while the caller can still name the file.
+  if (file.bytes.length === 0) {
+    throw new OcrError(`OCR needs a file with content, but ${JSON.stringify(file.name)} is empty.`, 'OCR_FILE_UNREADABLE')
+  }
   const authorization = await authorize(auth, signal)
   const { endpoint } = authorization
   throwIfAborted(signal)
@@ -296,13 +356,17 @@ export async function recognize(request, signal) {
       ...live !== undefined ? { signal: live } : {},
     })
   } catch (error) {
-    throw interrupted(error) ?? endpointError(custom, endpoint, `DeepSeek OCR request failed: ${String(error)}`, error)
+    throw interrupted(error) ?? endpointError(custom, endpoint, `DeepSeek OCR request failed: ${networkFailure(error)}`, error)
   }
   if (!response.ok) {
     const status = response.status
     const detail = await readErrorDetail(response)
     const documented = STATUS_MESSAGE[status] ?? `DeepSeek OCR API error (HTTP ${status})`
-    const message = detail === undefined ? documented : `${documented}: ${detail}`
+    // 429 and 503 are the statuses the service waits out; the others name a
+    // property of the request or the account that the caller has to change.
+    const wait = status === 429 || status === 503 ? retryAfterSeconds(response) : undefined
+    const message = [documented, detail, wait === undefined ? undefined : `retry after ${wait} seconds`]
+      .filter(part => part !== undefined).join(': ')
     if (status === 401) {
       try { await authorization.reject?.() }
       catch (_invalidationFailed) { /* The HTTP rejection stays the reported failure. */ }

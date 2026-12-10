@@ -6,6 +6,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-10
+
+### Added
+
+- A 429 or 503 failure now reports the wait the service asks for, from its `Retry-After` header.
+- A transport failure names its cause — an unresolvable host name, a refused connection, an
+  unverifiable certificate — instead of surfacing `TypeError: fetch failed`.
+- An empty file is refused before the upload, so the caller learns which file was empty instead of
+  reading a 400 from the service.
+
+### Changed
+
+- The 429 message no longer states a concurrency limit: the OCR guide documents none.
+
+### Fixed
+
+- The provider's error body is capped and the detail kept in the message is trimmed, so a gateway
+  error page cannot be buffered or bury the cause.
+
 ## [1.0.0] — 2026-12-10 · withdrawn
 
 Published by mistake and deprecated the same day: the plugin is early-stage and does not promise
@@ -42,5 +61,6 @@ First stable release.
 - Every wire failure carries a stable code and names the setting to change, so a
   missing credential never reads as a network failure.
 
-[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.0
