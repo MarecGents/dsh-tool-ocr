@@ -27,7 +27,6 @@ window.__ModuleLoader__.load({
     const BUNDLE_KEY = '@marecgents/dsh-tool-ocr'
 
     const en = {
-      credentialSection: 'Credential',
       billingLabel: 'Billing',
       billingHint: 'Automatic picks by the conversation\'s model route: the account route uses the signed-in account, the API-key route uses the API key, and other models prefer the API key and fall back to the signed-in account. OCR is billed per page — a tool fee on top of model tokens — to the chosen source.',
       billingAuto: 'Automatic',
@@ -57,7 +56,6 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      credentialSection: '凭据',
       billingLabel: '计费方式',
       billingHint: '自动：按当前会话的模型路由选择——账号路由用已登录的 DeepSeek 账号，API Key 路由用 API Key，其他模型优先 API Key、回落到已登录账号。OCR 按页计费（工具费，另计模型 token），由所选来源支付。',
       billingAuto: '自动',
@@ -88,7 +86,6 @@ window.__ModuleLoader__.load({
 
     /** Japanese copy, following the official-purpose wording. */
     const ja = {
-      credentialSection: '認証情報',
       billingLabel: '課金方法',
       billingHint: '自動：現在の会話のモデルルートで選択します。アカウントルートはログイン中のアカウント、API キールートは API キーを使い、それ以外のモデルは API キーを優先し、なければログイン中のアカウントを使います。OCR はページ単位で課金され（ツール料金。モデルのトークン料金とは別）、選択した認証情報に請求されます。',
       billingAuto: '自動',
@@ -119,7 +116,6 @@ window.__ModuleLoader__.load({
 
     /** German copy. */
     const de = {
-      credentialSection: 'Anmeldedaten',
       billingLabel: 'Abrechnung',
       billingHint: 'Automatisch wählt nach der Modellroute der Unterhaltung: die Konto-Route nutzt das angemeldete Konto, die API-Key-Route den API-Key, andere Modelle bevorzugen den API-Key und fallen auf das angemeldete Konto zurück. OCR wird pro Seite abgerechnet — eine Werkzeuggebühr zusätzlich zu den Modell-Tokens — und dem gewählten Zugang belastet.',
       billingAuto: 'Automatisch',
@@ -150,7 +146,6 @@ window.__ModuleLoader__.load({
 
     /** French copy. */
     const fr = {
-      credentialSection: 'Identifiants',
       billingLabel: 'Facturation',
       billingHint: 'Automatique choisit selon la route de modèle de la conversation : la route compte utilise le compte connecté, la route clé API utilise la clé API, les autres modèles préfèrent la clé API et reviennent au compte connecté. L\'OCR est facturé à la page — des frais d\'outil en plus des jetons du modèle — à la source choisie.',
       billingAuto: 'Automatique',
@@ -181,7 +176,6 @@ window.__ModuleLoader__.load({
 
     /** Spanish copy. */
     const es = {
-      credentialSection: 'Credenciales',
       billingLabel: 'Facturación',
       billingHint: 'Automático elige según la ruta de modelo de la conversación: la ruta de cuenta usa la cuenta iniciada, la ruta de clave API usa la clave API, y otros modelos prefieren la clave API y recurren a la cuenta iniciada. El OCR se factura por página — una tarifa de herramienta además de los tokens del modelo — a la fuente elegida.',
       billingAuto: 'Automático',
@@ -212,7 +206,6 @@ window.__ModuleLoader__.load({
 
     /** Portuguese copy. */
     const pt = {
-      credentialSection: 'Credenciais',
       billingLabel: 'Cobrança',
       billingHint: 'Automático escolhe pela rota de modelo da conversa: a rota de conta usa a conta conectada, a rota de chave de API usa a chave de API, e outros modelos preferem a chave de API e recorrem à conta conectada. O OCR é cobrado por página — uma taxa de ferramenta além dos tokens do modelo — à origem escolhida.',
       billingAuto: 'Automático',
@@ -243,7 +236,6 @@ window.__ModuleLoader__.load({
 
     /** Russian copy. */
     const ru = {
-      credentialSection: 'Учётные данные',
       billingLabel: 'Оплата',
       billingHint: 'Автоматически выбирает по маршруту модели в разговоре: маршрут аккаунта использует выполненный вход, маршрут ключа API — ключ API, остальные модели предпочитают ключ API и откатываются на аккаунт. OCR оплачивается за страницу — плата за инструмент сверх токенов модели — выбранному источнику.',
       billingAuto: 'Автоматически',
