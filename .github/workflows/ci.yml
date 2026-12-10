@@ -1,5 +1,10 @@
 # The plugin ships no runtime dependencies and needs no build step, so the suite
 # and the package self-check are the whole verification.
+#
+# This repository uses the SHA-256 git object format, and actions/checkout pins
+# the event's commit id when it fetches, which GitHub cannot serve for such a
+# repository yet. The checkout below therefore fetches the event's ref instead
+# and checks that out, which leaves the verification below unchanged.
 name: CI
 
 on:
@@ -14,11 +19,28 @@ jobs:
       matrix:
         node-version: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the event's ref
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PULL_REQUEST: ${{ github.event.number }}
+        run: |
+          git init --quiet .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ref="refs/pull/${PULL_REQUEST}/head"
+          else
+            ref="${GITHUB_REF}"
+          fi
+          git fetch --quiet --depth=1 origin "+${ref}:refs/remote/head"
+          git checkout --quiet FETCH_HEAD
+          git log --oneline -1
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+
       - name: Test
         run: npm test
+
       - name: Check the package manifest
         run: npm run check
