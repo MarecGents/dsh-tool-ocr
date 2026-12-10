@@ -38,6 +38,9 @@ const primitives = {
   settingsNumberField: name => ({ field: name }),
 }
 
+/** The dictionaries the mounted page registers with the locale service. */
+let dictionaries
+
 /** Load the browser half with the module loader and services it expects. */
 async function mount() {
   let factory
@@ -47,7 +50,7 @@ async function mount() {
 
   let component
   const ctx = {
-    locale: { bind: () => key => key, register: () => () => {} },
+    locale: { bind: () => key => key, register: (ns, dictionary) => { dictionaries = dictionary; return () => {} } },
     configForms: { get: () => ({}), whileServed: (names, register) => register() },
     effect: fn => fn(),
     slots: {
@@ -93,6 +96,22 @@ test('the configuration section renders without throwing', async () => {
   const purposeMenu = purposeElement.type(purposeElement.props)
   assert.equal(purposeMenu.props.anchor.children[0].children[0], 'purposeText', 'the purpose trigger shows a label')
   assert.deepEqual(purposeMenu.props.items.map(item => item.id), ['text_recognition', 'rich_layout_recognition'])
+})
+
+test('every DSH language carries the same page copy', async () => {
+  await mount()
+  // The page follows the Host's language setting, so a language the locale
+  // service lacks would silently fall back to English.
+  const locales = Object.keys(dictionaries).sort()
+  assert.deepEqual(locales, ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
+  const reference = Object.keys(dictionaries.en).sort()
+  for (const locale of locales) {
+    assert.deepEqual(Object.keys(dictionaries[locale]).sort(), reference, `${locale} has the full key set`)
+    for (const [key, value] of Object.entries(dictionaries[locale])) {
+      assert.equal(typeof value, 'string', `${locale}.${key} is text`)
+      assert.ok(value.length > 0, `${locale}.${key} is not empty`)
+    }
+  }
 })
 
 test('the section stays blank only while the namespace is not served', async () => {
