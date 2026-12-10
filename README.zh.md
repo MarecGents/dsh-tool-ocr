@@ -1,22 +1,24 @@
 ---
-description: "面向 DeepSeek OCR API 的模型工具：逐页识别 PDF、Word、PowerPoint 与图片中的文字，并沿用内置 web 工具的上限、凭据选择与错误分类。"
+description: "面向 DeepSeek 官方 OCR 接口的模型工具：逐页识别 PDF、Word、PowerPoint 文档与图片中的文字，并沿用内置 web 工具的上限、凭据选择与错误分类。"
 kind: "package-reference"
 ---
 
-# @marecgents/dsh-tool-ocr
+# 文档文字识别
+
+`@marecgents/dsh-tool-ocr` · DeepSeek Harness 插件
 
 [English](README.md) | 中文
 
 ## 概述
 
-`@marecgents/dsh-tool-ocr` 给模型一个工具 `ocr`，用 [DeepSeek OCR API](https://api-docs.deepseek.com/zh-cn/guides/ocr/)
-识别本地文档或图片中的文字，并按页返回。当智能体需要读一份扫描版 PDF、一份幻灯片、或一张拍摄的
-页面照片，而不是它本来就能直接读取文本的文件时，选择它。每次调用发送一个 `multipart/form-data`
-请求，文件不存入 Files API，也不交给对话模型。
+`@marecgents/dsh-tool-ocr` 给模型一个工具 `ocr`，用 [DeepSeek 官方 OCR 接口](https://api-docs.deepseek.com/zh-cn/guides/ocr/)
+（`POST https://api.deepseek.com/v1/tools/ocr`）识别本地文档或图片中的文字，并按页返回。当智能体需要读
+一份扫描版 PDF、一份幻灯片、或一张拍摄的页面照片，而不是它本来就能直接读取文本的文件时，选择它。
+每次调用发送一个 `multipart/form-data` 请求，文件不存入 Files API，也不交给对话模型。
 
 本插件是纯 ECMAScript 模块写成的 Host-only bundle：一个 Cordis 行、无构建步骤、无安装脚本、自身无
 依赖。它的打包形态与行为对齐内置的 `@deepseek-ai/dsh-tool-web` 与 `@deepseek-ai/dsh-web-deepseek-api`：
-模型可见的工具模块、凭据与传输模块、逐 Agent 的就绪门控、可实时修改的设置、本地化显示元数据，
+模型可见的工具模块、凭据与传输模块、可实时修改的设置、本地化显示元数据，
 以及一个详情文档。
 
 ## 目录

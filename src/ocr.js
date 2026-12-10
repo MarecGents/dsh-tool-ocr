@@ -50,7 +50,7 @@ const OCR_PARAMETERS = {
   purpose: {
     type: 'string',
     enum: OCR_PURPOSES,
-    description: 'text_recognition extracts a picture-free Word or PowerPoint file directly and recognizes every other file page by page; rich_layout_recognition recognizes every file page by page. Defaults to the purpose configured for this deployment.',
+    description: 'text_recognition extracts text directly from a picture-free Word or PowerPoint file and recognizes every other file page by page; rich_layout_recognition recognizes every page of every file. Defaults to the purpose configured for this deployment.',
   },
   pages: {
     type: 'string',
@@ -135,7 +135,7 @@ export function applyOcrTool(ctx, options) {
   const tool = defineTool({
     name: 'ocr',
     environment: 'independent',
-    description: 'Recognize the text of one local PDF, Word, PowerPoint or image file with DeepSeek OCR, page by page.',
+    description: 'Recognize the text of one local PDF, Word, PowerPoint document or image through the official DeepSeek OCR API, page by page.',
     parameters: OCR_PARAMETERS,
     output: {
       schema: {

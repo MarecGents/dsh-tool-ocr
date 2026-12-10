@@ -1,1 +1,1 @@
-![A document and an image becoming per-page recognized text cards](preview.svg)
+![A PDF document recognized into per-page text cards](preview.svg)

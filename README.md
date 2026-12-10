@@ -1,17 +1,19 @@
 ---
-description: "A model-facing OCR tool over the DeepSeek OCR API: recognize the text of PDF, Word, PowerPoint and image files page by page, with the bounds, credential selection and error taxonomy of the built-in web tools."
+description: "A model-facing tool over the official DeepSeek OCR API: recognize the text of PDF, Word, PowerPoint documents and images page by page, with the bounds, credential selection and error taxonomy of the built-in web tools."
 kind: "package-reference"
 ---
 
-# @marecgents/dsh-tool-ocr
+# Document Text Recognition
+
+`@marecgents/dsh-tool-ocr` · a DeepSeek Harness plugin
 
 English | [中文](README.zh.md)
 
 ## Overview
 
 `@marecgents/dsh-tool-ocr` gives the model one tool, `ocr`, that recognizes the text of a local
-document or image with the [DeepSeek OCR API](https://api-docs.deepseek.com/zh-cn/guides/ocr/) and
-returns the text page by page. Choose it when an agent must read a scanned PDF, a slide deck, or a
+document or image with the [official DeepSeek OCR API](https://api-docs.deepseek.com/zh-cn/guides/ocr/)
+(`POST https://api.deepseek.com/v1/tools/ocr`) and returns the text page by page. Choose it when an agent must read a scanned PDF, a slide deck, or a
 photo of a page, rather than a file whose text it can already read. Each call sends one
 `multipart/form-data` request, never stores the file in the Files API, and never hands it to a chat
 model.
@@ -19,7 +21,7 @@ model.
 The plugin is a Host-only bundle written in plain ECMAScript modules: one Cordis row, no build step, no
 install script, and no dependency of its own. It mirrors the packaging and behaviour of the built-in
 `@deepseek-ai/dsh-tool-web` and `@deepseek-ai/dsh-web-deepseek-api`: a model-facing tool module, a
-credential and transport module, a per-Agent readiness gate, live settings, localized display metadata,
+credential and transport module, live settings, localized display metadata,
 and a detail document.
 
 ## Table of contents

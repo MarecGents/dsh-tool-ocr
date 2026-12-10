@@ -13,8 +13,8 @@ npm: '@marecgents/dsh-tool-ocr'
 category:
   - tools
 description:
-  en: Recognize the text of PDF, Word, PowerPoint and image files page by page with the official DeepSeek OCR API, using the signed-in account, an API key, or a custom endpoint.
-  zh: 用 DeepSeek 官方 OCR API 逐页识别 PDF、Word、PowerPoint 与图片中的文字，支持已登录账号、API Key 与自定义端点三种凭据方式。
+  en: Recognize the text of PDF, Word, PowerPoint documents and images page by page through the official DeepSeek OCR API (POST /v1/tools/ocr), billed per page to the signed-in account, an API key, or a custom endpoint.
+  zh: 调用 DeepSeek 官方 OCR 接口（POST /v1/tools/ocr）逐页识别 PDF、Word、PowerPoint 文档与图片中的文字，按页计费，计费来源可选已登录账号、API Key 或自定义端点。
 install: dsh plugin --profile web add @marecgents/dsh-tool-ocr
 ```
 
