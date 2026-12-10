@@ -24,7 +24,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PULL_REQUEST: ${{ github.event.number }}
         run: |
-          git init --quiet .
+          # The local repository must use the same object format as the remote.
+          git init --quiet --object-format=sha256 .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
           if [ "$EVENT_NAME" = "pull_request" ]; then
             ref="refs/pull/${PULL_REQUEST}/head"
