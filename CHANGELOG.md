@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-10 · withdrawn
+
+Published by mistake and deprecated the same day: the plugin is early-stage and does not promise
+a stable 1.x API, so its first release is `0.1.0`. The version remains in the registry because npm
+blocks deleting it with a token that bypasses 2FA; `latest` points at `0.1.0` and installing
+`1.0.0` explicitly shows the deprecation warning. Do not depend on it.
+
 ## [0.1.0] — 2026-12-10
 
 First stable release.
