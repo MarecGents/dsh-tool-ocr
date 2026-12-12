@@ -70,7 +70,8 @@ First stable release.
 - Every wire failure carries a stable code and names the setting to change, so a
   missing credential never reads as a network failure.
 
-[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v1.0.2
 [1.0.1]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v1.0.1
 [0.1.2]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.2
 [0.1.1]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.1
