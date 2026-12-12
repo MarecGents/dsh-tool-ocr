@@ -73,17 +73,15 @@ if (await exists(icon)) {
   fail('icon.svg is missing')
 }
 
-// The detail image is a text-free SVG of the documented size.
-const preview = join(ROOT, 'docs', 'preview.svg')
+// The detail image is a raster banner within the size the detail page accepts.
+const preview = join(ROOT, 'docs', 'preview.png')
 if (await exists(preview)) {
   const bytes = await stat(preview)
-  if (bytes.size > DETAIL_IMAGE_LIMIT) fail(`docs/preview.svg is ${bytes.size} bytes, above the detail image limit`)
-  const text = await readFile(preview, 'utf8')
-  if (/<text[\s>]/u.test(text)) fail('docs/preview.svg contains <text>, which the detail page rejects')
-  if (/<script[\s>]|<foreignObject[\s>]/u.test(text)) fail('docs/preview.svg contains a script or foreignObject')
-  if (!/width="640" height="300" viewBox="0 0 640 300"/u.test(text)) fail('docs/preview.svg is not 640x300')
+  if (bytes.size > DETAIL_IMAGE_LIMIT) fail(`docs/preview.png is ${bytes.size} bytes, above the detail image limit`)
+  const signature = (await readFile(preview)).subarray(0, 8).toString('hex')
+  if (signature !== '89504e470d0a1a0a') fail('docs/preview.png is not a PNG')
 } else {
-  fail('docs/preview.svg is missing')
+  fail('docs/preview.png is missing')
 }
 
 if (failures.length > 0) {

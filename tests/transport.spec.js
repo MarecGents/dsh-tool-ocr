@@ -134,6 +134,19 @@ test('recognize names the cause of a transport failure', async () => {
   })
 })
 
+test('recognize names a TLS interception as such', async () => {
+  globalThis.fetch = async () => {
+    throw new TypeError('fetch failed', {
+      cause: Object.assign(new Error('altname'), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' }),
+    })
+  }
+  await assert.rejects(recognize(request()), (error) => {
+    assert.ok(error instanceof OcrError)
+    assert.match(error.message, /does not match its host name/u)
+    return true
+  })
+})
+
 test('recognize ignores a failure body larger than the detail cap', async () => {
   stubFetch(async () => new Response('<html>gateway</html>', {
     status: 502, headers: { 'content-type': 'text/html', 'content-length': '9999999' },

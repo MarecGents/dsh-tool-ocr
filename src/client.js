@@ -161,6 +161,8 @@ const NETWORK_REASON = {
   CERT_HAS_EXPIRED: 'the endpoint certificate has expired',
   DEPTH_ZERO_SELF_SIGNED_CERT: 'the endpoint certificate is self-signed',
   UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'the endpoint certificate does not verify',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'the endpoint certificate does not match its host name, so something on this network may be intercepting the connection',
+  SELF_SIGNED_CERT_IN_CHAIN: 'a self-signed certificate is in the chain, so something on this network may be intercepting the connection',
 }
 
 /**
