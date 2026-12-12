@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-12
+
+### Changed
+
+- A document this session already recognized is served from a bounded in-memory store instead of
+  being uploaded and billed again. Page selections are applied locally, so reading other pages of
+  the same document costs nothing after the first call. Entries are keyed by file content, an edited
+  file is recognized again, and at most four documents or 16 MiB of text are held.
+
 ## [0.1.1] — 2026-12-10
 
 ### Added
@@ -61,6 +70,7 @@ First stable release.
 - Every wire failure carries a stable code and names the setting to change, so a
   missing credential never reads as a network failure.
 
-[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/MarecGents/dsh-tool-ocr/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.2
 [0.1.1]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MarecGents/dsh-tool-ocr/releases/tag/v0.1.0

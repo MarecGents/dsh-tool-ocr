@@ -8,8 +8,10 @@
  * @module dsh-tool-ocr/ocr
  */
 
+import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { createOcrCache, ocrCacheKey } from './cache.js'
 import { OCR_MAX_FILE_BYTES, OcrError, recognize } from './client.js'
 import {
   DEFAULT_OCR_PURPOSE,
@@ -119,7 +121,7 @@ async function readLocalFile(ctx, path, signal) {
     )
   }
   const bytes = await ctx.fs.readBytes(target, signal, OCR_MAX_FILE_BYTES)
-  return { name: basename(ctx.fs.processPath(target)), bytes }
+  return { name: basename(ctx.fs.processPath(target)), path: ctx.fs.processPath(target), bytes }
 }
 
 /**
@@ -132,6 +134,10 @@ async function readLocalFile(ctx, path, signal) {
  * @param options - the tool's fixed budget and a reader for its live settings.
  */
 export function applyOcrTool(ctx, options) {
+  // The service bills every page of every request and a page selection is
+  // applied after the response, so a second call on the same document is served
+  // from here instead of being uploaded and billed again.
+  const cache = createOcrCache()
   const tool = defineTool({
     name: 'ocr',
     environment: 'independent',
@@ -183,15 +189,20 @@ export function applyOcrTool(ctx, options) {
       const settings = options.settings()
       const request = parseOcrArgs(args, settings.maxPages, settings.purpose)
       const file = await readLocalFile(ctx, request.file, exec.signal)
-      // The latest request context names the route that served the model request which called this tool.
-      const llmProvider = exec.agent?.session.requestContext()?.provider
-      const target = resolveOcrTarget(ctx, { ...settings, llmProvider })
-      const result = await recognize({
-        file,
-        purpose: request.purpose,
-        ...target,
-        timeoutMs: options.timeoutMs,
-      }, exec.signal)
+      const cacheKey = ocrCacheKey(file.path, request.purpose, createHash('sha256').update(file.bytes).digest('hex'))
+      let result = cache.get(cacheKey)
+      if (result === undefined) {
+        // The latest request context names the route that served the model request which called this tool.
+        const llmProvider = exec.agent?.session.requestContext()?.provider
+        const target = resolveOcrTarget(ctx, { ...settings, llmProvider })
+        result = await recognize({
+          file,
+          purpose: request.purpose,
+          ...target,
+          timeoutMs: options.timeoutMs,
+        }, exec.signal)
+        cache.set(cacheKey, result)
+      }
       return boundOcrResult(result, file.name, request.pages, settings.maxPages, settings.maxOutputChars)
     },
     presentCall: presentOcrCall,

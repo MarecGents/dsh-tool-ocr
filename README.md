@@ -121,6 +121,12 @@ usage the service reported. Page text is what the service produced: layout marke
 `<｜ref｜>title</>[[52, 40, 948, 96]]` are preserved for page-by-page recognition, with coordinates
 normalized to 0–1000 of the page width and height.
 
+A document this session already recognized is served from memory. The service bills every page of a
+request and a `pages` selection is applied after the response, so a second call that reads other pages
+of the same document returns them without another upload and without another charge. Entries are keyed
+by the file's content, so an edited file is recognized again, and at most four documents or 16 MiB of
+text are held.
+
 ## Configuration
 
 Every field except `timeoutMs` is live: the card's own page writes it to the active profile and the next
